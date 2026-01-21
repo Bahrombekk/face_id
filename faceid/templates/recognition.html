@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Face ID Recognition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <style>
+        body {
+            overflow-x: hidden;
+        }
+
+        .video-container {
+            position: relative;
+            width: 100%;
+            max-width: 640px;
+            margin: 0 auto;
+            aspect-ratio: 4/3;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 24px;
+            overflow: hidden;
+        }
+
+        /* Mobile uchun kattaroq */
+        @media (max-width: 768px) {
+            .video-container {
+                max-width: 100%;
+                aspect-ratio: 3/4;
+                border-radius: 16px;
+                max-height: 70vh;
+            }
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .face-oval {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 60%;
+            height: 75%;
+            border: 5px solid rgba(255, 255, 255, 0.4);
+            border-radius: 50%;
+            transition: all 0.3s ease;
+            pointer-events: none;
+        }
+
+        /* Mobile da kattaroq oval */
+        @media (max-width: 768px) {
+            .face-oval {
+                width: 75%;
+                height: 82%;
+                border: 6px solid rgba(255, 255, 255, 0.4);
+            }
+        }
+
+        .face-oval.aligned {
+            border-color: #10b981;
+            box-shadow: 0 0 40px rgba(16, 185, 129, 0.6);
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+
+        .status-message {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 12px 20px;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            backdrop-filter: blur(10px);
+            z-index: 10;
+            min-width: 200px;
+            text-align: center;
+            max-width: 90%;
+        }
+
+        @media (max-width: 768px) {
+            .status-message {
+                font-size: 14px;
+                padding: 10px 16px;
+                bottom: 15px;
+            }
+        }
+
+        .success-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(16, 185, 129, 0.95);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            z-index: 20;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .success-overlay.show {
+            display: flex;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .countdown-circle {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.25);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 48px;
+            font-weight: bold;
+            color: white;
+            margin-bottom: 20px;
+        }
+
+        @media (max-width: 768px) {
+            .countdown-circle {
+                width: 100px;
+                height: 100px;
+                font-size: 40px;
+            }
+        }
+
+        /* Fullscreen mode uchun */
+        .fullscreen-mode .video-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            max-width: 100%;
+            max-height: 100vh;
+            border-radius: 0;
+            z-index: 9999;
+        }
+
+        .fullscreen-mode {
+            position: fixed;
+            inset: 0;
+            z-index: 9998;
+            background: black;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-purple-50 to-pink-100 min-h-screen">
+    <div class="max-w-6xl mx-auto p-3 md:p-6">
+        <!-- Header -->
+        <div class="bg-white rounded-2xl shadow-xl p-4 md:p-6 mb-4 md:mb-6">
+            <div class="flex items-center justify-between flex-wrap gap-3">
+                <div class="flex items-center gap-2 md:gap-3">
+                    <div class="bg-purple-600 p-2 md:p-3 rounded-xl">
+                        <svg class="w-6 h-6 md:w-8 md:h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-xl md:text-3xl font-bold text-gray-800">Face ID Recognition</h1>
+                        <p class="text-xs md:text-base text-gray-600">Yuzingizni oval ichiga joylashtiring</p>
+                    </div>
+                </div>
+                <div class="flex gap-2 md:gap-3 flex-wrap">
+                    <div class="bg-blue-50 px-3 py-2 rounded-lg text-center">
+                        <div class="text-xs text-gray-600">Bazada</div>
+                        <div class="text-lg md:text-xl font-bold text-blue-600" id="usersCount">0</div>
+                    </div>
+                    <button id="fullscreenBtn" class="bg-green-600 text-white px-3 md:px-4 py-2 rounded-xl font-semibold hover:bg-green-700 transition flex items-center gap-2 text-sm md:text-base">
+                        <span>⛶</span>
+                        <span class="hidden md:inline">Fullscreen</span>
+                    </button>
+                    <a href="/" class="bg-indigo-600 text-white px-3 md:px-4 py-2 rounded-xl font-semibold hover:bg-indigo-700 transition flex items-center gap-2 text-sm md:text-base">
+                        <span>👤</span>
+                        <span class="hidden md:inline">Admin</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Recognition Area -->
+        <div class="bg-white rounded-2xl shadow-xl p-3 md:p-8" id="mainContainer">
+            <div class="video-container" id="videoContainer">
+                <video id="video" autoplay playsinline></video>
+                <div class="face-oval" id="faceOval"></div>
+                <div class="status-message" id="statusMessage">
+                    🎥 Kamerani yoqish uchun tugmani bosing
+                </div>
+
+                <!-- Success Overlay -->
+                <div class="success-overlay" id="successOverlay">
+                    <div class="countdown-circle" id="countdownCircle">3</div>
+                    <div class="text-white text-xl md:text-2xl font-bold" id="successMessage">
+                        Tasdiqlanmoqda...
+                    </div>
+                </div>
+            </div>
+
+            <canvas id="canvas" class="hidden"></canvas>
+
+            <!-- Controls -->
+            <div class="mt-4 md:mt-6 flex gap-3 md:gap-4 justify-center flex-wrap">
+                <button id="startBtn" class="bg-purple-600 text-white px-6 md:px-8 py-3 md:py-4 rounded-xl font-semibold hover:bg-purple-700 transition text-sm md:text-lg flex items-center gap-2 md:gap-3">
+                    <svg class="w-5 h-5 md:w-6 md:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    <span>Boshlash</span>
+                </button>
+                <button id="stopBtn" class="hidden bg-red-600 text-white px-6 md:px-8 py-3 md:py-4 rounded-xl font-semibold hover:bg-red-700 transition text-sm md:text-lg flex items-center gap-2 md:gap-3">
+                    <svg class="w-5 h-5 md:w-6 md:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"/>
+                    </svg>
+                    <span>To'xtatish</span>
+                </button>
+            </div>
+
+            <!-- Recognition History -->
+            <div class="mt-6 md:mt-8">
+                <h3 class="text-base md:text-xl font-bold text-gray-800 mb-3 md:mb-4">⏱️ So'nggi tanib olishlar</h3>
+                <div id="historyList" class="space-y-2 md:space-y-3 max-h-60 overflow-y-auto"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        let stream = null;
+        let recognitionInterval = null;
+        let isRecognizing = false;
+        let alignmentStartTime = null;
+        let countdownInterval = null;
+        let recognitionHistory = [];
+        let isFullscreen = false;
+
+        // DOM elements
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const faceOval = document.getElementById('faceOval');
+        const statusMessage = document.getElementById('statusMessage');
+        const successOverlay = document.getElementById('successOverlay');
+        const countdownCircle = document.getElementById('countdownCircle');
+        const successMessageEl = document.getElementById('successMessage');
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+        const mainContainer = document.getElementById('mainContainer');
+
+        // Initialize
+        loadStats();
+
+        socket.on('connect', () => {
+            console.log('✅ Socket ulandi');
+        });
+
+        // Fullscreen toggle
+        fullscreenBtn.addEventListener('click', () => {
+            isFullscreen = !isFullscreen;
+            if (isFullscreen) {
+                mainContainer.classList.add('fullscreen-mode');
+                fullscreenBtn.innerHTML = '<span>⛶</span><span class="hidden md:inline">Chiqish</span>';
+            } else {
+                mainContainer.classList.remove('fullscreen-mode');
+                fullscreenBtn.innerHTML = '<span>⛶</span><span class="hidden md:inline">Fullscreen</span>';
+            }
+        });
+
+        async function loadStats() {
+            try {
+                const response = await fetch('/api/stats');
+                const result = await response.json();
+                if (result.success) {
+                    document.getElementById('usersCount').textContent = result.users_count;
+                }
+            } catch (error) {
+                console.error('Stats error:', error);
+            }
+        }
+
+        startBtn.addEventListener('click', async () => {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        facingMode: 'user'
+                    }
+                });
+
+                video.srcObject = stream;
+
+                startBtn.classList.add('hidden');
+                stopBtn.classList.remove('hidden');
+
+                statusMessage.textContent = '👤 Yuzingizni oval ichiga joylashtiring';
+                statusMessage.style.background = 'rgba(0, 0, 0, 0.8)';
+
+                isRecognizing = true;
+                recognitionInterval = setInterval(processFrame, 300);
+
+            } catch (error) {
+                console.error('Kamera xatosi:', error);
+                statusMessage.textContent = '❌ Kamera ochilmadi! Ruxsat bering';
+                statusMessage.style.background = 'rgba(239, 68, 68, 0.9)';
+            }
+        });
+
+        stopBtn.addEventListener('click', () => {
+            stopRecognition();
+        });
+
+        function stopRecognition() {
+            isRecognizing = false;
+
+            if (recognitionInterval) {
+                clearInterval(recognitionInterval);
+                recognitionInterval = null;
+            }
+
+            if (countdownInterval) {
+                clearInterval(countdownInterval);
+                countdownInterval = null;
+            }
+
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+            }
+
+            video.srcObject = null;
+
+            startBtn.classList.remove('hidden');
+            stopBtn.classList.add('hidden');
+
+            faceOval.classList.remove('aligned');
+            successOverlay.classList.remove('show');
+
+            statusMessage.textContent = '🎥 Kamerani yoqish uchun tugmani bosing';
+            statusMessage.style.background = 'rgba(0, 0, 0, 0.8)';
+
+            alignmentStartTime = null;
+        }
+
+        async function processFrame() {
+            if (!isRecognizing || !video.videoWidth) return;
+
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            const imageData = canvas.toDataURL('image/jpeg', 0.8);
+
+            try {
+                const response = await fetch('/api/recognize_with_alignment', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image: imageData })
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    handleRecognitionResult(result);
+                }
+            } catch (error) {
+                console.error('Recognition error:', error);
+            }
+        }
+
+        function handleRecognitionResult(result) {
+            if (!result.face_detected) {
+                faceOval.classList.remove('aligned');
+                statusMessage.textContent = result.message;
+                statusMessage.style.background = 'rgba(0, 0, 0, 0.8)';
+                alignmentStartTime = null;
+
+                if (countdownInterval) {
+                    clearInterval(countdownInterval);
+                    countdownInterval = null;
+                }
+                successOverlay.classList.remove('show');
+                return;
+            }
+
+            if (!result.aligned) {
+                faceOval.classList.remove('aligned');
+                statusMessage.textContent = result.message;
+                statusMessage.style.background = 'rgba(234, 179, 8, 0.9)';
+                alignmentStartTime = null;
+
+                if (countdownInterval) {
+                    clearInterval(countdownInterval);
+                    countdownInterval = null;
+                }
+                successOverlay.classList.remove('show');
+                return;
+            }
+
+            faceOval.classList.add('aligned');
+            statusMessage.textContent = result.message;
+            statusMessage.style.background = 'rgba(16, 185, 129, 0.9)';
+
+            if (!alignmentStartTime) {
+                alignmentStartTime = Date.now();
+                startCountdown();
+            }
+
+            const elapsed = (Date.now() - alignmentStartTime) / 1000;
+            if (elapsed >= 3) {
+                showFinalResult(result);
+                alignmentStartTime = null;
+            }
+        }
+
+        function startCountdown() {
+            if (countdownInterval) return;
+
+            let count = 3;
+            successOverlay.classList.add('show');
+            countdownCircle.textContent = count;
+            successMessageEl.textContent = 'Tasdiqlanmoqda...';
+
+            countdownInterval = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    countdownCircle.textContent = count;
+                } else {
+                    clearInterval(countdownInterval);
+                    countdownInterval = null;
+                }
+            }, 1000);
+        }
+
+        function showFinalResult(result) {
+            if (countdownInterval) {
+                clearInterval(countdownInterval);
+                countdownInterval = null;
+            }
+
+            // MUHIM: Tanib olishni to'xtatish
+            isRecognizing = false;
+
+            if (result.recognized) {
+                countdownCircle.innerHTML = '✅';
+                successMessageEl.innerHTML = `
+                    <div class="text-2xl md:text-3xl mb-2">🎉</div>
+                    <div class="text-xl md:text-2xl">Xush kelibsiz!</div>
+                    <div class="text-2xl md:text-4xl font-bold mt-2">${result.user_id}</div>
+                `;
+
+                addToHistory({
+                    type: 'success',
+                    user_id: result.user_id,
+                    confidence: result.confidence
+                });
+
+                // 2 soniyadan keyin kamerani to'xtatish
+                setTimeout(() => {
+                    successOverlay.classList.remove('show');
+                    stopRecognition();
+                }, 2000);
+            } else {
+                countdownCircle.innerHTML = '❌';
+                successMessageEl.innerHTML = `
+                    <div class="text-2xl md:text-3xl mb-2">😕</div>
+                    <div class="text-xl md:text-2xl">Noma'lum shaxs</div>
+                `;
+                successOverlay.style.background = 'rgba(239, 68, 68, 0.95)';
+
+                addToHistory({
+                    type: 'failed',
+                    confidence: result.confidence || 0
+                });
+
+                // 2 soniyadan keyin overlayni yopish va tanib olishni davom ettirish
+                setTimeout(() => {
+                    successOverlay.classList.remove('show');
+                    successOverlay.style.background = 'rgba(16, 185, 129, 0.95)';
+                    alignmentStartTime = null;
+                    isRecognizing = true; // Qayta tanib olishni davom ettirish
+                }, 2000);
+            }
+        }
+
+        function addToHistory(record) {
+            const historyItem = {
+                ...record,
+                timestamp: new Date().toLocaleTimeString('uz-UZ')
+            };
+
+            recognitionHistory.unshift(historyItem);
+            recognitionHistory = recognitionHistory.slice(0, 5);
+
+            updateHistoryDisplay();
+        }
+
+        function updateHistoryDisplay() {
+            const historyList = document.getElementById('historyList');
+
+            if (recognitionHistory.length === 0) {
+                historyList.innerHTML = '<div class="text-center py-6 md:py-8 text-gray-400 text-sm md:text-base">Hali tarix yo\'q</div>';
+                return;
+            }
+
+            historyList.innerHTML = recognitionHistory.map(record => {
+                const isSuccess = record.type === 'success';
+                const bgColor = isSuccess ? 'bg-green-50 border-green-300' : 'bg-red-50 border-red-300';
+                const textColor = isSuccess ? 'text-green-700' : 'text-red-700';
+                const icon = isSuccess ? '✅' : '❌';
+
+                return `
+                    <div class="border-2 ${bgColor} rounded-xl p-3 md:p-4">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-2 md:gap-3">
+                                <span class="text-xl md:text-2xl">${icon}</span>
+                                <div>
+                                    <div class="font-bold ${textColor} text-sm md:text-base">
+                                        ${isSuccess ? record.user_id : 'Noma\'lum'}
+                                    </div>
+                                    <div class="text-xs md:text-sm text-gray-500">${record.timestamp}</div>
+                                </div>
+                            </div>
+                            <div class="text-base md:text-lg font-bold ${textColor}">
+                                ${(record.confidence * 100).toFixed(0)}%
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+    </script>
+</body>
+</html>

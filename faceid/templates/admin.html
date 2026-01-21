@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Admin Panel - Face Recognition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <style>
+        .video-container {
+            position: relative;
+            width: 100%;
+            max-width: 640px;
+            margin: 0 auto;
+            aspect-ratio: 4/3;
+            background: #1a1a1a;
+            border-radius: 16px;
+            overflow: hidden;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        @media (max-width: 768px) {
+            .video-container {
+                max-width: 100%;
+                aspect-ratio: 3/4;
+                border-radius: 12px;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen">
+    <div class="max-w-7xl mx-auto p-3 md:p-6">
+        <!-- Header -->
+        <div class="bg-white rounded-2xl shadow-xl p-4 md:p-6 mb-4 md:mb-6">
+            <div class="flex items-center justify-between flex-wrap gap-3">
+                <div class="flex items-center gap-2 md:gap-3">
+                    <div class="bg-indigo-600 p-2 md:p-3 rounded-xl">
+                        <svg class="w-6 h-6 md:w-8 md:h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-xl md:text-3xl font-bold text-gray-800">Admin Panel</h1>
+                        <p class="text-xs md:text-base text-gray-600">Foydalanuvchilarni boshqarish</p>
+                    </div>
+                </div>
+                <div class="flex gap-2 md:gap-3 flex-wrap">
+                    <div class="bg-indigo-50 px-3 py-2 rounded-lg">
+                        <div class="text-xs text-gray-600">Bazada</div>
+                        <div class="text-lg md:text-2xl font-bold text-indigo-600" id="usersCount">0</div>
+                    </div>
+                    <a href="/upload" class="bg-green-600 text-white px-4 md:px-6 py-2 md:py-3 rounded-xl font-semibold hover:bg-green-700 transition flex items-center gap-2 text-sm md:text-base">
+                        <span>📤</span>
+                        <span class="hidden sm:inline">Upload</span>
+                    </a>
+                    <a href="/recognition" class="bg-purple-600 text-white px-4 md:px-6 py-2 md:py-3 rounded-xl font-semibold hover:bg-purple-700 transition flex items-center gap-2 text-sm md:text-base">
+                        <span>🔍</span>
+                        <span class="hidden sm:inline">Recognition</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Notification -->
+        <div id="notification" class="hidden mb-4 md:mb-6 p-3 md:p-4 rounded-xl shadow-lg"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
+            <!-- Capture Section -->
+            <div class="bg-white rounded-2xl shadow-xl p-4 md:p-6">
+                <h2 class="text-lg md:text-xl font-bold text-gray-800 mb-3 md:mb-4">📸 Yuz Ma'lumotlarini Yig'ish</h2>
+
+                <div class="mb-3 md:mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">User ID</label>
+                    <input type="text" id="userId" placeholder="Masalan: user_001"
+                           class="w-full px-3 md:px-4 py-2 md:py-3 border-2 border-gray-200 rounded-xl focus:border-indigo-500 focus:outline-none text-sm md:text-base">
+                </div>
+
+                <div class="video-container mb-3 md:mb-4">
+                    <video id="video" autoplay playsinline style="display: none;"></video>
+                    <div id="cameraOff" class="absolute inset-0 flex items-center justify-center">
+                        <div class="text-center text-white px-4">
+                            <svg class="w-12 h-12 md:w-16 md:h-16 mx-auto mb-2 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+                            </svg>
+                            <p class="text-sm md:text-base">Kamerani yoqish uchun tugmani bosing</p>
+                        </div>
+                    </div>
+                </div>
+                <canvas id="canvas" class="hidden"></canvas>
+
+                <!-- Position Indicator -->
+                <div class="mb-3 md:mb-4 bg-indigo-50 p-3 md:p-4 rounded-xl">
+                    <div class="text-xs md:text-sm text-gray-600 mb-2">Joriy pozitsiya:</div>
+                    <div class="text-lg md:text-xl font-bold text-indigo-600" id="currentPosition">
+                        <span class="text-2xl md:text-3xl" id="positionIcon">😐</span>
+                        <span id="positionLabel" class="text-sm md:text-base">To'g'ri qarash</span>
+                    </div>
+                    <div class="text-xs md:text-sm text-gray-500" id="positionProgress">1 / 5</div>
+                </div>
+
+                <!-- Progress Bar -->
+                <div class="mb-3 md:mb-4 flex gap-2" id="progressBar"></div>
+
+                <!-- Controls -->
+                <div class="flex gap-2 md:gap-3 flex-wrap">
+                    <button id="startCamera" class="flex-1 min-w-[120px] bg-indigo-600 text-white py-2 md:py-3 rounded-xl font-semibold hover:bg-indigo-700 transition text-sm md:text-base">
+                        📷 Kamera Yoqish
+                    </button>
+                    <button id="captureImage" class="hidden flex-1 min-w-[120px] bg-green-600 text-white py-2 md:py-3 rounded-xl font-semibold hover:bg-green-700 transition text-sm md:text-base">
+                        📸 Rasm Olish
+                    </button>
+                    <button id="stopCamera" class="hidden px-4 md:px-6 bg-red-600 text-white py-2 md:py-3 rounded-xl font-semibold hover:bg-red-700 transition text-sm md:text-base">
+                        ⏹️ Stop
+                    </button>
+                </div>
+
+                <button id="saveToDatabase" class="hidden w-full mt-2 md:mt-3 bg-purple-600 text-white py-2 md:py-3 rounded-xl font-semibold hover:bg-purple-700 transition text-sm md:text-base">
+                    💾 Bazaga Saqlash
+                </button>
+            </div>
+
+            <!-- Users List -->
+            <div class="bg-white rounded-2xl shadow-xl p-4 md:p-6">
+                <h2 class="text-lg md:text-xl font-bold text-gray-800 mb-3 md:mb-4">📋 Ro'yxatga Olingan Userlar</h2>
+                <div id="usersList" class="space-y-2 md:space-y-3 max-h-[400px] md:max-h-[600px] overflow-y-auto"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+
+        const positions = [
+            { id: "to'g'ri", label: "To'g'ri qarash", icon: '😐' },
+            { id: 'chap', label: 'Chapga qarash', icon: '😏' },
+            { id: "o'ng", label: "O'ngga qarash", icon: '😌' },
+            { id: 'tabassum', label: 'Tabassum qilish', icon: '😊' },
+            { id: "yorug'qorong'u", label: "Yorug' va qorong'u", icon: '🌓' }
+        ];
+
+        let currentPosition = 0;
+        let capturedImages = {};
+        let stream = null;
+
+        loadUsers();
+        updateProgressBar();
+        updatePosition();
+
+        socket.on('connect', () => {
+            console.log('✅ Socket ulandi');
+        });
+
+        function showNotification(message, type = 'success') {
+            const notification = document.getElementById('notification');
+            notification.className = `mb-4 md:mb-6 p-3 md:p-4 rounded-xl shadow-lg ${
+                type === 'success' ? 'bg-green-50 border-l-4 border-green-500' : 'bg-red-50 border-l-4 border-red-500'
+            }`;
+            notification.innerHTML = `
+                <div class="flex items-center gap-2 md:gap-3">
+                    <span class="text-xl md:text-2xl">${type === 'success' ? '✅' : '❌'}</span>
+                    <span class="${type === 'success' ? 'text-green-800' : 'text-red-800'} text-sm md:text-base">${message}</span>
+                </div>
+            `;
+            notification.classList.remove('hidden');
+            setTimeout(() => notification.classList.add('hidden'), 3000);
+        }
+
+        function updateProgressBar() {
+            const progressBar = document.getElementById('progressBar');
+            progressBar.innerHTML = positions.map((pos, idx) => `
+                <div class="flex-1 h-2 rounded-full transition ${
+                    capturedImages[pos.id] ? 'bg-green-500' :
+                    idx === currentPosition ? 'bg-indigo-500' : 'bg-gray-200'
+                }"></div>
+            `).join('');
+        }
+
+        function updatePosition() {
+            document.getElementById('positionIcon').textContent = positions[currentPosition].icon;
+            document.getElementById('positionLabel').textContent = positions[currentPosition].label;
+            document.getElementById('positionProgress').textContent = `${currentPosition + 1} / ${positions.length}`;
+        }
+
+        document.getElementById('startCamera').addEventListener('click', async () => {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        facingMode: 'user'
+                    }
+                });
+
+                const video = document.getElementById('video');
+                video.srcObject = stream;
+                video.style.display = 'block';
+
+                const container = document.getElementById('cameraOff');
+                container.style.display = 'none';
+
+                document.getElementById('startCamera').classList.add('hidden');
+                document.getElementById('captureImage').classList.remove('hidden');
+                document.getElementById('stopCamera').classList.remove('hidden');
+
+                showNotification('Kamera muvaffaqiyatli yoqildi!', 'success');
+            } catch (error) {
+                console.error('Kamera xatosi:', error);
+                showNotification('Kamera ochilmadi! Ruxsat bering', 'error');
+            }
+        });
+
+        document.getElementById('stopCamera').addEventListener('click', () => {
+            stopCameraStream();
+        });
+
+        function stopCameraStream() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+            }
+
+            const video = document.getElementById('video');
+            video.style.display = 'none';
+            video.srcObject = null;
+
+            const container = document.getElementById('cameraOff');
+            container.style.display = 'flex';
+
+            document.getElementById('startCamera').classList.remove('hidden');
+            document.getElementById('captureImage').classList.add('hidden');
+            document.getElementById('stopCamera').classList.add('hidden');
+        }
+
+        document.getElementById('captureImage').addEventListener('click', () => {
+            const userId = document.getElementById('userId').value.trim();
+            if (!userId) {
+                showNotification('User ID kiriting!', 'error');
+                return;
+            }
+
+            const video = document.getElementById('video');
+            if (video.style.display === 'none') {
+                showNotification('Kamera ishga tushmagan!', 'error');
+                return;
+            }
+
+            const canvas = document.getElementById('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            const imageData = canvas.toDataURL('image/jpeg', 0.95);
+            const position = positions[currentPosition].id;
+
+            capturedImages[position] = imageData;
+            showNotification(`${positions[currentPosition].label} rasmi saqlandi!`, 'success');
+
+            updateProgressBar();
+
+            if (currentPosition < positions.length - 1) {
+                currentPosition++;
+                updatePosition();
+            }
+
+            if (Object.keys(capturedImages).length === positions.length) {
+                document.getElementById('saveToDatabase').classList.remove('hidden');
+            }
+        });
+
+        document.getElementById('saveToDatabase').addEventListener('click', async () => {
+            const userId = document.getElementById('userId').value.trim();
+            if (!userId) {
+                showNotification('User ID kiriting!', 'error');
+                return;
+            }
+
+            if (Object.keys(capturedImages).length < positions.length) {
+                showNotification('Barcha pozitsiyalar uchun rasm oling!', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/add_user', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id: userId, images: capturedImages })
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    showNotification(result.message, 'success');
+                    resetCapture();
+                    loadUsers();
+                } else {
+                    showNotification(result.message, 'error');
+                }
+            } catch (error) {
+                showNotification('Xatolik: ' + error.message, 'error');
+            }
+        });
+
+        function resetCapture() {
+            capturedImages = {};
+            currentPosition = 0;
+            updatePosition();
+            updateProgressBar();
+            document.getElementById('userId').value = '';
+            document.getElementById('saveToDatabase').classList.add('hidden');
+            stopCameraStream();
+        }
+
+        async function loadUsers() {
+            try {
+                const response = await fetch('/api/get_users');
+                const result = await response.json();
+
+                if (result.success) {
+                    document.getElementById('usersCount').textContent = result.users.length;
+
+                    const usersList = document.getElementById('usersList');
+                    if (result.users.length === 0) {
+                        usersList.innerHTML = '<div class="text-center py-8 md:py-12 text-gray-400 text-sm md:text-base">Hali user qo\'shilmagan</div>';
+                    } else {
+                        usersList.innerHTML = result.users.map(user => `
+                            <div class="border-2 border-gray-100 rounded-xl p-3 md:p-4 hover:border-indigo-300 transition">
+                                <div class="flex items-center justify-between">
+                                    <div>
+                                        <div class="font-bold text-gray-800 text-sm md:text-base">User ID: ${user.id}</div>
+                                        <div class="text-xs md:text-sm text-gray-500">${user.encodings_count} ta kodlash</div>
+                                    </div>
+                                    <button onclick="deleteUser('${user.id}')" class="p-2 bg-red-50 text-red-600 rounded-lg hover:bg-red-100 transition text-sm md:text-base">
+                                        🗑️
+                                    </button>
+                                </div>
+                            </div>
+                        `).join('');
+                    }
+                }
+            } catch (error) {
+                console.error('Load users error:', error);
+            }
+        }
+
+        window.deleteUser = async function(userId) {
+            if (!confirm(`User ${userId} ni o'chirmoqchimisiz?`)) return;
+
+            try {
+                const response = await fetch(`/api/delete_user/${userId}`, { method: 'DELETE' });
+                const result = await response.json();
+
+                if (result.success) {
+                    showNotification(result.message, 'success');
+                    loadUsers();
+                } else {
+                    showNotification(result.message, 'error');
+                }
+            } catch (error) {
+                showNotification('Xatolik: ' + error.message, 'error');
+            }
+        }
+    </script>
+</body>
+</html>

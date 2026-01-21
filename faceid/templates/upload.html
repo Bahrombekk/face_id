@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Rasm Yuklash - Face Recognition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .upload-area {
+            border: 3px dashed #cbd5e1;
+            transition: all 0.3s ease;
+        }
+
+        .upload-area.dragover {
+            border-color: #6366f1;
+            background: #eef2ff;
+        }
+
+        .preview-image {
+            max-width: 100%;
+            max-height: 400px;
+            object-fit: contain;
+            border-radius: 12px;
+        }
+
+        @media (max-width: 768px) {
+            .preview-image {
+                max-height: 300px;
+            }
+        }
+
+        .progress-bar {
+            background-color: #e5e7eb;
+            border-radius: 9999px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            background: linear-gradient(90deg, #10b981, #059669);
+            transition: width 0.3s ease;
+            height: 8px;
+        }
+
+        .stats-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-green-50 to-blue-100 min-h-screen">
+    <div class="max-w-4xl mx-auto p-3 md:p-6">
+        <!-- Header -->
+        <div class="bg-white rounded-2xl shadow-xl p-4 md:p-6 mb-4 md:mb-6">
+            <div class="flex items-center justify-between flex-wrap gap-3">
+                <div class="flex items-center gap-2 md:gap-3">
+                    <div class="bg-green-600 p-2 md:p-3 rounded-xl">
+                        <svg class="w-6 h-6 md:w-8 md:h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-xl md:text-3xl font-bold text-gray-800">Rasm Yuklash</h1>
+                        <p class="text-xs md:text-base text-gray-600">Bitta rasm yoki butun papka orqali qo'shish</p>
+                    </div>
+                </div>
+                <div class="flex gap-2 md:gap-3 flex-wrap">
+                    <a href="/" class="bg-indigo-600 text-white px-3 md:px-4 py-2 rounded-xl font-semibold hover:bg-indigo-700 transition flex items-center gap-2 text-sm md:text-base">
+                        <span>👤</span>
+                        <span class="hidden sm:inline">Admin</span>
+                    </a>
+                    <a href="/recognition" class="bg-purple-600 text-white px-3 md:px-4 py-2 rounded-xl font-semibold hover:bg-purple-700 transition flex items-center gap-2 text-sm md:text-base">
+                        <span>🔍</span>
+                        <span class="hidden sm:inline">Recognition</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Notification -->
+        <div id="notification" class="hidden mb-4 md:mb-6 p-3 md:p-4 rounded-xl shadow-lg"></div>
+
+        <!-- Single Image Upload Section -->
+        <div class="bg-white rounded-2xl shadow-xl p-4 md:p-8 mb-6 md:mb-8">
+            <h2 class="text-lg md:text-xl font-bold text-gray-800 mb-4">📷 Bitta rasm yuklash</h2>
+            <!-- User ID Input -->
+            <div class="mb-4 md:mb-6">
+                <label class="block text-sm md:text-base font-medium text-gray-700 mb-2">User ID</label>
+                <input type="text" id="userId" placeholder="Masalan: user_001"
+                       class="w-full px-3 md:px-4 py-2 md:py-3 border-2 border-gray-200 rounded-xl focus:border-green-500 focus:outline-none text-sm md:text-base">
+            </div>
+
+            <!-- Upload Area -->
+            <div id="uploadArea" class="upload-area rounded-2xl p-6 md:p-12 text-center cursor-pointer mb-4 md:mb-6">
+                <input type="file" id="fileInput" accept="image/*" class="hidden">
+                <svg class="w-16 h-16 md:w-20 md:h-20 mx-auto mb-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                </svg>
+                <p class="text-base md:text-xl font-semibold text-gray-700 mb-2">Rasm yuklash</p>
+                <p class="text-xs md:text-sm text-gray-500">Bosing yoki shu yerga sudrab oling</p>
+                <p class="text-xs text-gray-400 mt-2">PNG, JPG, JPEG (Max: 10MB)</p>
+            </div>
+
+            <!-- Preview Area -->
+            <div id="previewArea" class="hidden mb-4 md:mb-6">
+                <div class="bg-gray-50 rounded-2xl p-4 md:p-6">
+                    <div class="flex items-center justify-between mb-3 md:mb-4">
+                        <h3 class="text-base md:text-lg font-bold text-gray-800">📷 Tanlangan rasm</h3>
+                        <button id="clearBtn" class="text-red-600 hover:text-red-700 font-semibold text-sm md:text-base">
+                            🗑️ O'chirish
+                        </button>
+                    </div>
+                    <div class="flex justify-center">
+                        <img id="previewImage" class="preview-image" alt="Preview">
+                    </div>
+                    <div class="mt-3 md:mt-4 text-center">
+                        <p class="text-xs md:text-sm text-gray-600" id="fileName"></p>
+                        <p class="text-xs text-gray-500" id="fileSize"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Upload Button -->
+            <button id="uploadBtn" class="hidden w-full bg-green-600 text-white py-3 md:py-4 rounded-xl font-bold text-base md:text-lg hover:bg-green-700 transition flex items-center justify-center gap-2">
+                <svg class="w-5 h-5 md:w-6 md:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                </svg>
+                Bazaga Yuklash
+            </button>
+
+            <!-- Loading Indicator -->
+            <div id="loadingIndicator" class="hidden text-center py-8">
+                <div class="inline-block animate-spin rounded-full h-12 w-12 md:h-16 md:w-16 border-4 border-green-200 border-t-green-600"></div>
+                <p class="text-gray-600 mt-4 text-sm md:text-base">Yuklanmoqda...</p>
+            </div>
+        </div>
+
+        <!-- Folder Upload Section -->
+        <div class="bg-white rounded-2xl shadow-xl p-4 md:p-8">
+            <h2 class="text-lg md:text-xl font-bold text-gray-800 mb-4">📁 Papka yuklash (Bulk)</h2>
+            <p class="text-sm md:text-base text-gray-600 mb-4">Papkani tanlang - har bir rasm nomi User ID bo'ladi (masalan: user001.jpg → user001)</p>
+
+            <!-- Folder Selection -->
+            <div class="mb-4 md:mb-6">
+                <div id="folderArea" class="upload-area rounded-2xl p-6 md:p-12 text-center cursor-pointer">
+                    <input type="file" id="folderInput" webkitdirectory directory multiple accept="image/*" class="hidden">
+                    <svg class="w-16 h-16 md:w-20 md:h-20 mx-auto mb-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                    </svg>
+                    <p class="text-base md:text-xl font-semibold text-gray-700 mb-2">Papka tanlash</p>
+                    <p class="text-xs md:text-sm text-gray-500">Bosing yoki shu yerga sudrab oling</p>
+                    <p class="text-xs text-gray-400 mt-2">Yuz rasmlari papkasi (1000+ rasm)</p>
+                </div>
+            </div>
+
+            <!-- Folder Preview -->
+            <div id="folderPreviewArea" class="hidden mb-4 md:mb-6">
+                <div class="bg-gray-50 rounded-2xl p-4 md:p-6">
+                    <div class="flex items-center justify-between mb-3 md:mb-4">
+                        <h3 class="text-base md:text-lg font-bold text-gray-800">📁 Tanlangan papka</h3>
+                        <button id="clearFolderBtn" class="text-red-600 hover:text-red-700 font-semibold text-sm md:text-base">
+                            🗑️ Tozalash
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+                        <div class="bg-white p-3 rounded-lg text-center">
+                            <p class="text-2xl font-bold text-green-600" id="totalFiles">0</p>
+                            <p class="text-xs text-gray-600">Jami rasmlar</p>
+                        </div>
+                        <div class="bg-white p-3 rounded-lg text-center">
+                            <p class="text-2xl font-bold text-blue-600" id="uniqueUsers">0</p>
+                            <p class="text-xs text-gray-600">Unique User ID</p>
+                        </div>
+                        <div class="bg-white p-3 rounded-lg text-center">
+                            <p class="text-sm font-mono text-gray-800 break-all" id="sampleUsers"></p>
+                            <p class="text-xs text-gray-600">Namuna User ID lar</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Start Upload Button -->
+            <button id="startFolderUploadBtn" class="hidden w-full bg-blue-600 text-white py-3 md:py-4 rounded-xl font-bold text-base md:text-lg hover:bg-blue-700 transition flex items-center justify-center gap-2 mb-4 md:mb-6">
+                <svg class="w-5 h-5 md:w-6 md:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                </svg>
+                Yuklashni boshlash
+            </button>
+
+            <!-- Progress Area -->
+            <div id="progressArea" class="hidden">
+                <div class="bg-gray-50 rounded-2xl p-4 md:p-6 mb-4 md:mb-6">
+                    <div class="flex items-center justify-between mb-3 md:mb-4">
+                        <h3 class="text-base md:text-lg font-bold text-gray-800" id="progressTitle">Yuklanmoqda...</h3>
+                        <span class="text-sm font-semibold text-gray-600" id="progressPercent">0%</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+                    </div>
+                    <div class="flex justify-between mt-3 text-sm text-gray-600">
+                        <span id="currentFile">0 / 0</span>
+                        <span id="currentUser"></span>
+                    </div>
+                </div>
+
+                <!-- Loading Indicator -->
+                <div id="folderLoadingIndicator" class="hidden text-center py-8">
+                    <div class="inline-block animate-spin rounded-full h-12 w-12 md:h-16 md:w-16 border-4 border-blue-200 border-t-blue-600"></div>
+                    <p class="text-gray-600 mt-4 text-sm md:text-base">Papka yuklanmoqda...</p>
+                </div>
+            </div>
+
+            <!-- Stats Area -->
+            <div id="statsArea" class="hidden">
+                <div class="stats-card text-white rounded-2xl p-6 md:p-8">
+                    <h3 class="text-xl md:text-2xl font-bold mb-4 text-center">📊 Yuklash yakunlandi!</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+                        <div class="bg-white/10 backdrop-blur-sm rounded-xl p-4 md:p-6 text-center">
+                            <p class="text-3xl md:text-4xl font-bold text-green-300" id="successUsers">0</p>
+                            <p class="text-sm md:text-base">Muvaffaqiyatli qo'shilgan User lar</p>
+                        </div>
+                        <div class="bg-white/10 backdrop-blur-sm rounded-xl p-4 md:p-6 text-center">
+                            <p class="text-3xl md:text-4xl font-bold text-red-300" id="failedUsers">0</p>
+                            <p class="text-sm md:text-base">Muvaffaqiyatsiz User lar</p>
+                        </div>
+                    </div>
+                    <div class="mt-6 text-center">
+                        <p class="text-sm md:text-base opacity-90" id="totalProcessed">0 ta rasm qayta ishlandi</p>
+                    </div>
+                    <button id="newUploadBtn" class="mt-4 w-full bg-white/20 hover:bg-white/30 text-white py-2 md:py-3 rounded-xl font-semibold transition">
+                        Yangi yuklash
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Info Card -->
+        <div class="mt-6 md:mt-8 bg-blue-50 border-l-4 border-blue-500 rounded-lg p-3 md:p-4">
+            <div class="flex items-start gap-2 md:gap-3">
+                <span class="text-xl md:text-2xl">💡</span>
+                <div class="text-xs md:text-sm text-blue-800">
+                    <p class="font-semibold mb-1 md:mb-2">Maslahatlar (Bulk yuklash uchun):</p>
+                    <ul class="list-disc list-inside space-y-1">
+                        <li>Rasmlar nomi: user001.jpg, user002.jpg va h.k.</li>
+                        <li>Har bir user uchun bir nechta rasm bo'lishi mumkin</li>
+                        <li>Yuz aniq ko'rinishi kerak, yaxshi yoritish</li>
+                        <li>Papka hajmi katta bo'lsa, vaqt olishi mumkin (1000+ rasm)</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Single Image Variables
+        let selectedFile = null;
+        let selectedImageData = null;
+
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const previewArea = document.getElementById('previewArea');
+        const previewImage = document.getElementById('previewImage');
+        const uploadBtn = document.getElementById('uploadBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const userIdInput = document.getElementById('userId');
+        const loadingIndicator = document.getElementById('loadingIndicator');
+
+        // Folder Upload Variables
+        let selectedFiles = [];
+        let uniqueUsersMap = new Map();
+        let uploadQueue = [];
+        let currentUploadIndex = 0;
+        let userStats = new Map(); // user_id -> {success: bool, images: int}
+
+        const folderArea = document.getElementById('folderArea');
+        const folderInput = document.getElementById('folderInput');
+        const folderPreviewArea = document.getElementById('folderPreviewArea');
+        const clearFolderBtn = document.getElementById('clearFolderBtn');
+        const startFolderUploadBtn = document.getElementById('startFolderUploadBtn');
+        const progressArea = document.getElementById('progressArea');
+        const statsArea = document.getElementById('statsArea');
+        const folderLoadingIndicator = document.getElementById('folderLoadingIndicator');
+
+        // Single Image Events
+        uploadArea.addEventListener('click', () => {
+            fileInput.click();
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            handleFiles(e.target.files);
+        });
+
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            handleFiles(e.dataTransfer.files);
+        });
+
+        function handleFiles(files) {
+            if (files.length === 0) return;
+
+            const file = files[0];
+
+            if (!file.type.startsWith('image/')) {
+                showNotification('❌ Iltimos, faqat rasm fayl tanlang!', 'error');
+                return;
+            }
+
+            if (file.size > 10 * 1024 * 1024) {
+                showNotification('❌ Rasm hajmi 10MB dan kichik bo\'lishi kerak!', 'error');
+                return;
+            }
+
+            selectedFile = file;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                selectedImageData = e.target.result;
+                previewImage.src = selectedImageData;
+                previewArea.classList.remove('hidden');
+                uploadBtn.classList.remove('hidden');
+                uploadArea.classList.add('hidden');
+
+                document.getElementById('fileName').textContent = file.name;
+                document.getElementById('fileSize').textContent = formatFileSize(file.size);
+            };
+            reader.readAsDataURL(file);
+        }
+
+        clearBtn.addEventListener('click', () => {
+            selectedFile = null;
+            selectedImageData = null;
+            fileInput.value = '';
+            previewArea.classList.add('hidden');
+            uploadBtn.classList.add('hidden');
+            uploadArea.classList.remove('hidden');
+        });
+
+        uploadBtn.addEventListener('click', async () => {
+            const userId = userIdInput.value.trim();
+
+            if (!userId) {
+                showNotification('❌ User ID kiriting!', 'error');
+                userIdInput.focus();
+                return;
+            }
+
+            if (!selectedImageData) {
+                showNotification('❌ Rasm tanlanmagan!', 'error');
+                return;
+            }
+
+            uploadBtn.classList.add('hidden');
+            loadingIndicator.classList.remove('hidden');
+
+            try {
+                const response = await fetch('/api/upload_single_image', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        user_id: userId,
+                        image: selectedImageData
+                    })
+                });
+
+                const result = await response.json();
+
+                loadingIndicator.classList.add('hidden');
+                uploadBtn.classList.remove('hidden');
+
+                if (result.success) {
+                    showNotification(`✅ ${result.message}`, 'success');
+
+                    setTimeout(() => {
+                        selectedFile = null;
+                        selectedImageData = null;
+                        fileInput.value = '';
+                        userIdInput.value = '';
+                        previewArea.classList.add('hidden');
+                        uploadBtn.classList.add('hidden');
+                        uploadArea.classList.remove('hidden');
+                    }, 2000);
+                } else {
+                    showNotification(`❌ ${result.message}`, 'error');
+                }
+            } catch (error) {
+                loadingIndicator.classList.add('hidden');
+                uploadBtn.classList.remove('hidden');
+                showNotification('❌ Xatolik yuz berdi: ' + error.message, 'error');
+            }
+        });
+
+        // Folder Events
+        folderArea.addEventListener('click', () => {
+            folderInput.click();
+        });
+
+        folderInput.addEventListener('change', (e) => {
+            handleFolderFiles(e.target.files);
+        });
+
+        folderArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            folderArea.classList.add('dragover');
+        });
+
+        folderArea.addEventListener('dragleave', () => {
+            folderArea.classList.remove('dragover');
+        });
+
+        folderArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            folderArea.classList.remove('dragover');
+            handleFolderFiles(e.dataTransfer.files);
+        });
+
+        function handleFolderFiles(files) {
+            if (files.length === 0) return;
+
+            selectedFiles = Array.from(files).filter(file => file.type.startsWith('image/') && file.size <= 10 * 1024 * 1024);
+
+            if (selectedFiles.length === 0) {
+                showNotification('❌ Hech bir mos rasm topilmadi!', 'error');
+                return;
+            }
+
+            // Extract unique users
+            uniqueUsersMap.clear();
+            selectedFiles.forEach(file => {
+                const userId = file.name.split('.')[0].trim();
+                if (userId && !uniqueUsersMap.has(userId)) {
+                    uniqueUsersMap.set(userId, []);
+                }
+                if (userId) {
+                    uniqueUsersMap.get(userId).push(file);
+                }
+            });
+
+            // Update preview
+            document.getElementById('totalFiles').textContent = selectedFiles.length;
+            document.getElementById('uniqueUsers').textContent = uniqueUsersMap.size;
+            const sampleUsers = Array.from(uniqueUsersMap.keys()).slice(0, 3).join(', ');
+            document.getElementById('sampleUsers').textContent = sampleUsers || 'Yo\'q';
+
+            folderPreviewArea.classList.remove('hidden');
+            startFolderUploadBtn.classList.remove('hidden');
+            folderArea.classList.add('hidden');
+
+            showNotification(`✅ ${selectedFiles.length} ta rasm topildi (${uniqueUsersMap.size} ta unique user)`, 'success');
+        }
+
+        clearFolderBtn.addEventListener('click', () => {
+            selectedFiles = [];
+            uniqueUsersMap.clear();
+            folderInput.value = '';
+            folderPreviewArea.classList.add('hidden');
+            startFolderUploadBtn.classList.add('hidden');
+            progressArea.classList.add('hidden');
+            statsArea.classList.add('hidden');
+            folderArea.classList.remove('hidden');
+        });
+
+        startFolderUploadBtn.addEventListener('click', () => {
+            startFolderUpload();
+        });
+
+        async function startFolderUpload() {
+            uploadQueue = [...selectedFiles];
+            currentUploadIndex = 0;
+            userStats.clear();
+
+            // Initialize user stats
+            uniqueUsersMap.forEach((files, userId) => {
+                userStats.set(userId, { success: false, images: 0 });
+            });
+
+            progressArea.classList.remove('hidden');
+            startFolderUploadBtn.classList.add('hidden');
+            folderPreviewArea.classList.add('hidden');
+
+            await processNextFile();
+        }
+
+        async function processNextFile() {
+            if (currentUploadIndex >= uploadQueue.length) {
+                finishUpload();
+                return;
+            }
+
+            const file = uploadQueue[currentUploadIndex];
+            const userId = file.name.split('.')[0].trim();
+
+            if (!userId) {
+                currentUploadIndex++;
+                processNextFile();
+                return;
+            }
+
+            // Update progress
+            const progress = ((currentUploadIndex + 1) / uploadQueue.length) * 100;
+            document.getElementById('progressPercent').textContent = Math.round(progress) + '%';
+            document.getElementById('progressFill').style.width = progress + '%';
+            document.getElementById('currentFile').textContent = `${currentUploadIndex + 1} / ${uploadQueue.length}`;
+            document.getElementById('currentUser').textContent = `User: ${userId}`;
+            document.getElementById('progressTitle').textContent = `Yuklanmoqda: ${file.name}`;
+
+            // Read file
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                const imageData = e.target.result;
+
+                try {
+                    const response = await fetch('/api/upload_single_image', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            user_id: userId,
+                            image: imageData
+                        })
+                    });
+
+                    const result = await response.json();
+
+                    userStats.get(userId).images++;
+
+                    if (result.success) {
+                        userStats.get(userId).success = true;
+                        console.log(`✅ ${userId} muvaffaqiyatli`);
+                    } else {
+                        console.log(`❌ ${userId} xato: ${result.message}`);
+                    }
+
+                } catch (error) {
+                    console.log(`❌ ${userId} xatolik: ${error.message}`);
+                } finally {
+                    currentUploadIndex++;
+                    setTimeout(processNextFile, 100); // Small delay to avoid overwhelming
+                }
+            };
+
+            reader.onerror = () => {
+                currentUploadIndex++;
+                setTimeout(processNextFile, 100);
+            };
+
+            reader.readAsDataURL(file);
+        }
+
+        function finishUpload() {
+            // Calculate stats
+            let successCount = 0;
+            let failedCount = 0;
+            let totalImages = 0;
+
+            userStats.forEach((stats, userId) => {
+                if (stats.success) successCount++;
+                else failedCount++;
+                totalImages += stats.images;
+            });
+
+            document.getElementById('successUsers').textContent = successCount;
+            document.getElementById('failedUsers').textContent = failedCount;
+            document.getElementById('totalProcessed').textContent = `${totalImages} ta rasm qayta ishlandi`;
+
+            progressArea.classList.add('hidden');
+            statsArea.classList.remove('hidden');
+
+            showNotification(`🎉 Yuklash tugadi! ${successCount} ta user muvaffaqiyatli, ${failedCount} ta muvaffaqiyatsiz`, 'success');
+        }
+
+        newUploadBtn.addEventListener('click', () => {
+            clearFolderBtn.click();
+        });
+
+        function showNotification(message, type = 'success') {
+            const notification = document.getElementById('notification');
+            notification.className = `mb-4 md:mb-6 p-3 md:p-4 rounded-xl shadow-lg ${
+                type === 'success' ? 'bg-green-50 border-l-4 border-green-500' : 'bg-red-50 border-l-4 border-red-500'
+            }`;
+            notification.innerHTML = `
+                <div class="flex items-center gap-2 md:gap-3">
+                    <span class="text-xl md:text-2xl">${type === 'success' ? '✅' : '❌'}</span>
+                    <span class="${type === 'success' ? 'text-green-800' : 'text-red-800'} text-sm md:text-base font-semibold">${message}</span>
+                </div>
+            `;
+            notification.classList.remove('hidden');
+            setTimeout(() => notification.classList.add('hidden'), 5000);
+        }
+
+        function formatFileSize(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+        }
+    </script>
+</body>
+</html>
