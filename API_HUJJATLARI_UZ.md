@@ -21,13 +21,13 @@ InsightFace chuqur o'rganish modellari yordamida yuz tanish, ro'yxatdan o'tkazis
 1. Bog'liqliklarni o'rnating:
 
 ```bash
-pip install -r requirements.server.txt
+pip install -r requirements.txt
 ```
 
 2. Serverni ishga tushiring:
 
 ```bash
-python3 run_api1.py
+python3 run_api.py
 ```
 
 API `http://localhost:8000` manzilida mavjud bo'ladi

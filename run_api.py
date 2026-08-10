@@ -1,29 +1,29 @@
-import time
-import requests
-from faceid.external_face_verification import start_verification_service
+#!/usr/bin/env python3
+"""
+Startup script for Face Recognition API with Swagger documentation
+"""
+import sys
+import os
 
-def login_and_get_token():
-    r = requests.post(
-        "https://bi.das-uty.uz/api/auth/login",
-        json={
-            "username": "user",
-            "password": "login123A!"
-        },
-        timeout=10
-    )
-    r.raise_for_status()
-    return r.json()["data"]["tempToken"]
+# Add the project root to Python path
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-token = login_and_get_token()
+# Import and run the API
+if __name__ == "__main__":
+    from faceid.faceid_api import app, socketio, config
 
-start_verification_service(
-    external_api_base="https://bi.das-uty.uz/api",
-    local_api_base="http://localhost:8000",
-    poll_interval=2,
-    auth_token=token
-)
+    print("=" * 60)
+    print("🚀 Face Recognition API with Swagger Documentation")
+    print("=" * 60)
+    print(f"📡 Server: http://localhost:8000")
+    print(f"📚 Swagger UI: http://localhost:8000/api/docs")
+    print(f"📄 OpenAPI Spec: http://localhost:8000/apispec.json")
+    print(f"🤖 Model: {config.INSIGHTFACE_MODEL}")
+    print("=" * 60)
 
-print("🟢 External Face Verification Worker started")
+    # Create required directories
+    os.makedirs(config.DATASET_DIR, exist_ok=True)
+    os.makedirs(config.ALIGNED_DIR, exist_ok=True)
 
-while True:
-    time.sleep(1)
+    # Start the server
+    socketio.run(app, host="0.0.0.0", port=8000, debug=False)

@@ -15,24 +15,28 @@
 ## Structure
 The project is organized into the following directories:
 ```
-faceid/
-├── data/                 # Data (images, datasets)
-│   ├── dataset/          # Original face images
-│   ├── aligned_dataset/  # Aligned (processed) images
-│   └── temp/             # Temporary files
-├── baza/                 # Database and backups
-│   ├── face_encodings_db/ # LMDB database
-│   ├── backups/          # Backup files
-│   └── logs/             # Log files
-├── cod/                  # Code files
-│   ├── collector/        # Data collection
-│   ├── config/           # Configurations
-│   ├── encoder/          # Encoding and database management
-│   ├── recognition/      # Recognition
-│   ├── tests/            # Tests
-│   ├── compare_image_with_database.py # Image comparison with database
-│   └── main.py           # Main script
-└── README.md             # This document
+.
+├── run_api.py                  # Entry point for the REST API server
+├── requirements.txt
+├── README.md                   # This document
+├── API_HUJJATLARI_UZ.md        # Full API reference (Uzbek)
+└── faceid/
+    ├── faceid_api.py           # Flask REST API + Swagger + WebSocket
+    ├── main.py                 # Interactive CLI menu
+    ├── config/
+    │   ├── config.py           # Settings (camera, model, thresholds)
+    │   └── data/               # Datasets and LMDB database (generated)
+    │       ├── dataset/        # Original face images
+    │       ├── aligned_dataset/# Aligned (processed) images
+    │       └── face_encodings_db/ # LMDB database
+    ├── collector/              # Face data collection from camera
+    ├── encoder/
+    │   ├── models/             # InsightFace embedding extraction
+    │   ├── database/           # LMDB read/write
+    │   └── utils/              # Encoding helpers
+    ├── recognition/            # Real-time recognition
+    ├── emojs/                  # Emotion analysis (DeepFace)
+    └── tests/                  # Unit tests
 ```
 
 ## Installation
@@ -46,7 +50,8 @@ faceid/
   - InsightFace (`insightface>=0.7`)
   - TensorFlow (`tensorflow>=2.10`)
   - LMDB (`lmdb>=1.3`)
-  - Scikit-learn (`scikit-learn>=1.0`)
+  - DeepFace (`deepface>=0.0.93`) — for emotion analysis
+  - Flask + Flasgger — for the REST API
 - **Optional for GPU**: NVIDIA CUDA 10.1+ and cuDNN.
 
 ### Installation Steps
@@ -64,16 +69,6 @@ faceid/
    ```
 
 3. **Install Required Packages**:
-   Create a `requirements.txt` file with the following content:
-   ```
-   opencv-python>=4.5.5
-   numpy>=1.21
-   insightface>=0.7
-   tensorflow>=2.10
-   lmdb>=1.3
-   scikit-learn>=1.0
-   ```
-   Then install the packages:
    ```bash
    pip install -r requirements.txt
    ```
@@ -108,18 +103,19 @@ python faceid/main.py or python -m faceid.main
 - **11. Start Real-Time Recognition**:
   - Begins real-time face detection and recognition via the camera. Press `q` to exit.
 
-### Compare Image with Database
-To compare a given image with database entries:
+### REST API Server
+To start the API server with interactive Swagger documentation:
 ```bash
-python faceid/compare_image_with_database.py
+python3 run_api.py
 ```
-- Enter the image path (e.g., `/path/to/image.jpg`).
-- The result will show the best match (if any) and the confidence level (0-100%).
+- Server: `http://localhost:8000`
+- Swagger UI: `http://localhost:8000/api/docs`
+- See `API_HUJJATLARI_UZ.md` for the full endpoint reference (enrollment, recognition, comparison, emotion analysis).
 
 ---
 
 ## Configuration
-You can modify the following settings in the `cod/config/config.py` file:
+You can modify the following settings in the `faceid/config/config.py` file:
 - `VIDEO_SOURCE`: Camera index (default: 2, try 0 for internal webcams).
 - `MIN_CONFIDENCE`: Minimum confidence for face detection (default: 0.65).
 - `ENCODING_TOLERANCE`: Similarity threshold for recognition (default: 0.6).
@@ -138,7 +134,7 @@ Tests are located in the `faceid/tests/` directory and include separate tests fo
 
 ## Important Notes
 - **Camera Connection**: If the camera doesn’t work, change the `VIDEO_SOURCE` value or try different indices (0, 1, 2).
-- **Logs**: Monitor processes by checking log files in the `baza/logs/` directory.
+- **Logs**: Modules log to stdout; run the server in the foreground to monitor processes.
 - **GPU Support**: If you have an NVIDIA GPU, install TensorFlow with CUDA support for faster performance.
 
 ---

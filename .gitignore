@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.Python
+
+# Virtual environments
+venv/
+.venv/
+env/
+
+# Data va model fayllari
+faceid/config/data/
+*.mdb
+*.pkl
+
+# Loglar
+logs/
+*.log
+
+# TLS sertifikatlari (hech qachon commit qilinmasin)
+*.pem
+*.key
+*.crt
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
