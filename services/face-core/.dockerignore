@@ -1,0 +1,13 @@
+# Maxfiy/keraksiz fayllar image ichiga tushmasligi uchun
+.env
+.env.*
+*.pyc
+__pycache__/
+.pytest_cache/
+tests/
+*.md
+.git
+.venv/
+venv/
+# Katta FLIP modeli build'da gdown bilan olinadi — build kontekstiga yuborilmasin
+models/flip_image_encoder.onnx

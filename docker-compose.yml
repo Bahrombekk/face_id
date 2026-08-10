@@ -1,0 +1,147 @@
+
+services:
+  # ─── Databases ───────────────────────────────────────────────
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: ndt_postgres
+    environment:
+      # Root .env dan o'qiladi (setup.sh shu faylni yozadi). Default qiymatlar
+      # .env bo'lmaganda ham dev rejimda ishlashi uchun. MUHIM: servislarning
+      # DATABASE_URL'i ham SHU parolni ishlatadi — aks holda auth ishga tushmaydi.
+      POSTGRES_USER: ${DB_USER:-ndt_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-ndt_pass}
+      POSTGRES_DB: ${DB_NAME:-ndt_main}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "6007:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-ndt_user} -d ${DB_NAME:-ndt_main}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: ndt_redis
+    ports:
+      - "6008:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # ─── Services ────────────────────────────────────────────────
+  auth:
+    build: ./services/auth
+    container_name: ndt_auth
+    env_file: ./services/auth/.env
+    ports:
+      - "6004:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./services/auth:/app
+    restart: unless-stopped
+
+  organization:
+    build: ./services/organization
+    container_name: ndt_organization
+    env_file: ./services/organization/.env
+    ports:
+      - "6005:8002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./services/organization:/app
+    restart: unless-stopped
+
+  face-core:
+    build: ./services/face-core
+    container_name: ndt_face_core
+    env_file: ./services/face-core/.env
+    ports:
+      - "6006:8003"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./services/face-core:/app
+      - face_models:/home/appuser/.insightface
+      - ./data/photos:/app/photos
+      - face_snapshots:/app/snapshots
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 6G
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8003/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 300s
+
+  gateway:
+    build: ./services/gateway
+    container_name: ndt_gateway
+    env_file: ./services/gateway/.env
+    ports:
+      - "6003:8000"
+    depends_on:
+      auth:
+        condition: service_started
+      organization:
+        condition: service_started
+      face-core:
+        condition: service_healthy
+    volumes:
+      - ./services/gateway:/app
+    restart: unless-stopped
+
+  # ─── Frontend ────────────────────────────────────────────────
+  frontend:
+    build: ./frontend
+    container_name: ndt_frontend
+    ports:
+      - "6002:3000"
+    depends_on:
+      - gateway
+    restart: unless-stopped
+
+  # ─── Nginx (Reverse Proxy / SSL) ─────────────────────────────
+  nginx:
+    build: ./nginx
+    container_name: ndt_nginx
+    ports:
+      # 6000 EMAS: Chrome/Firefox 6000-portni bloklaydi (X11, ERR_UNSAFE_PORT)
+      - "6009:80"
+      - "6001:443"
+    volumes:
+      - ./nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      gateway:
+        condition: service_started
+      frontend:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  face_models:
+  face_snapshots:

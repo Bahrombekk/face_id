@@ -1,0 +1,87 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # ── Test ────────────────────────────────────────────────────
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: test_user
+          POSTGRES_PASSWORD: test_pass
+          POSTGRES_DB: test_db
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install auth deps & test
+        run: |
+          cd services/auth
+          pip install -r requirements.txt pytest pytest-asyncio httpx aiosqlite
+          # Test bo'lsa YIQILISHI deploy'ni to'xtatadi (|| true olib tashlandi).
+          if ls tests/test_*.py >/dev/null 2>&1; then
+            python -m pytest tests/ -v --tb=short
+          else
+            echo "auth: test yo'q — o'tkazildi"
+          fi
+
+      - name: Install organization deps & test
+        run: |
+          cd services/organization
+          pip install -r requirements.txt pytest pytest-asyncio httpx aiosqlite
+          # Org test suite'i single-org refaktoridan keyin qayta yozilishi kerak.
+          if ls tests/test_*.py >/dev/null 2>&1; then
+            python -m pytest tests/ -v --tb=short
+          else
+            echo "organization: test yo'q — o'tkazildi"
+          fi
+
+  # ── Deploy ──────────────────────────────────────────────────
+  deploy:
+    name: Deploy to Server
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    environment: production
+
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.USERNAME }}
+          password: ${{ secrets.PASSWORD }}
+          port: ${{ secrets.PORT }}
+          command_timeout: 40m
+          script_stop: true
+          script: |
+            DEPLOY_DIR="/var/www/face-ndt"
+            REPO_URL="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+            if [[ ! -d "$DEPLOY_DIR/.git" ]]; then
+              git clone "$REPO_URL" "$DEPLOY_DIR"
+            fi
+            cd "$DEPLOY_DIR"
+            git pull origin main
+            bash scripts/deploy.sh

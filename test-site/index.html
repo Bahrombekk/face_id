@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0d1117">
+<title>NDT Face — Test</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0d1117; color: #e6edf3; min-height: 100vh; padding: 12px; }
+  .wrap { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 17px; margin: 4px 0 2px; }
+  .sub { color: #7d8590; font-size: 12px; margin-bottom: 14px; }
+  .card { background: #161b22; border: 1px solid #30363d; border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+  .card h2 { font-size: 14px; margin-bottom: 10px; color: #58a6ff; }
+  label { display: block; font-size: 12px; color: #7d8590; margin: 10px 0 4px; }
+  input[type=text] { width: 100%; padding: 12px 14px; background: #0d1117; border: 1px solid #30363d; border-radius: 10px; color: #e6edf3; font-size: 16px; }
+  input[type=text]:focus { outline: none; border-color: #58a6ff; }
+  .filebtn { display: block; width: 100%; padding: 12px; margin-top: 4px; background: #0d1117; border: 1px dashed #30363d; border-radius: 10px; color: #7d8590; font-size: 14px; text-align: center; cursor: pointer; }
+  .filebtn.has { border-color: #238636; color: #3fb950; border-style: solid; }
+  input[type=file] { display: none; }
+  button { width: 100%; padding: 14px; background: #238636; color: #fff; border: none; border-radius: 10px; font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 12px; touch-action: manipulation; }
+  button:active { opacity: 0.8; }
+  button:disabled { background: #21262d; color: #7d8590; }
+  button.blue { background: #1f6feb; }
+  button.red { background: #b62324; }
+  .preview { max-width: 90px; max-height: 90px; border-radius: 10px; border: 1px solid #30363d; margin-top: 8px; display: none; }
+  .out { margin-top: 10px; padding: 10px; background: #0d1117; border: 1px solid #30363d; border-radius: 10px; font-family: Consolas, monospace; font-size: 11px; white-space: pre-wrap; word-break: break-all; max-height: 160px; overflow-y: auto; display: none; }
+  .out.ok { border-color: #238636; }
+  .out.err { border-color: #b62324; }
+  .cam-box { position: relative; width: 100%; border-radius: 12px; overflow: hidden; background: #000; margin-top: 10px; }
+  video { width: 100%; display: block; transform: scaleX(-1); }
+  .status-bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #7d8590; flex-shrink: 0; }
+  .dot.pulse { animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+  #statusText { font-size: 14px; font-weight: 600; flex: 1; min-width: 140px; }
+  .bar { width: 100%; height: 6px; background: #21262d; border-radius: 3px; overflow: hidden; margin-top: 6px; }
+  .bar i { display: block; height: 100%; width: 0; background: #58a6ff; border-radius: 3px; transition: width 0.2s; }
+  #flashOverlay { position: fixed; inset: 0; z-index: 9999; display: none; transition: background-color 0.12s; }
+  #flashOverlay span { position: absolute; bottom: 12vh; left: 12px; right: 12px; text-align: center; color: rgba(255,255,255,0.85); font-size: 16px; font-weight: 600; text-shadow: 0 1px 4px rgba(0,0,0,0.5); }
+  #resultCard { display: none; }
+  .result-live { color: #3fb950; font-size: 17px; font-weight: 700; }
+  .result-spoof { color: #f85149; font-size: 17px; font-weight: 700; }
+  .match-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 10px; background: #0d1117; border-radius: 10px; }
+  .match-row img { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; }
+  #logBox { font-family: Consolas, monospace; font-size: 10px; color: #7d8590; max-height: 130px; overflow-y: auto; margin-top: 8px; background: #0d1117; border-radius: 10px; padding: 8px; }
+  details summary { font-size: 12px; color: #7d8590; cursor: pointer; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>NDT Face — Test</h1>
+  <p class="sub">Enroll (ID + rasm) → Liveness (kamera) → Natija</p>
+
+  <!-- 1:1 tekshiruv -->
+  <div class="card">
+    <h2>1 · Jonli 1:1 solishtirish</h2>
+    <label>Person ID</label>
+    <input type="text" id="personId" placeholder="EMP-001" autocomplete="off">
+    <label>Etalon rasm (bazaga yozilmaydi — faqat solishtirish uchun)</label>
+    <label class="filebtn" id="fileLabel" for="photoFile">📷 Rasm tanlash</label>
+    <input type="file" id="photoFile" accept="image/*">
+    <img id="photoPreview" class="preview" alt="">
+    <div class="cam-box"><video id="video" autoplay playsinline muted webkit-playsinline></video></div>
+    <div class="status-bar">
+      <div class="dot" id="statusDot"></div>
+      <span id="statusText">Boshlanmagan</span>
+      <span id="engineTag" style="display:none;font-size:11px;font-family:Consolas,monospace;color:#d29922;background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:3px 8px"></span>
+    </div>
+    <div class="bar"><i id="progressBar"></i></div>
+    <button class="blue" id="startBtn">Testni boshlash</button>
+    <button class="red" id="stopBtn" style="display:none">To'xtatish</button>
+    <details><summary>Jonli log</summary><div id="logBox"></div></details>
+  </div>
+
+  <!-- Natija -->
+  <div class="card" id="resultCard">
+    <h2>2 · Natija</h2>
+    <div id="resultBody"></div>
+  </div>
+
+  <details style="margin-top:4px">
+    <summary>Sozlash (API kalit)</summary>
+    <div class="card" style="margin-top:8px">
+      <label>API kalit (proj-*)</label>
+      <input type="text" id="apiKey" value="proj-demo-public-landing-2026">
+    </div>
+  </details>
+</div>
+
+<div id="flashOverlay"><span>Yorug'lik tekshiruvi — qimirlamang</span></div>
+<canvas id="canv" style="display:none"></canvas>
+
+<script>
+const $ = id => document.getElementById(id);
+let ws = null, timer = null, busy = false, flashColor = null, stream = null, lastDet = null, lastFrame = null;
+
+const REASON = {
+  no_motion: "Harakat topilmadi — statik rasm/ekran (blink/bosh harakati yo'q)",
+  texture: "Texture modeli spoof dedi (ball chegaradan past)",
+  phone: "Kadrda telefon/ekran ichida yuz aniqlandi",
+  cloud: "Luxand cloud liveness kadrga 'fake' dedi",
+  challenge: "Ko'rsatmaga javob bo'lmadi — statik rasm/oldindan yozilgan video",
+};
+
+function detStr(det) {
+  if (!det) return '';
+  const p = [];
+  if (det.flip != null) p.push('flip=' + det.flip);
+  if (det.fx   != null) p.push('fx=' + det.fx);
+  if (det.mv   != null) p.push('mv=' + det.mv);
+  if (det.cloud != null) p.push('cloud=' + det.cloud);
+  return `${det.engine ?? '?'}${det.mode && det.mode !== det.engine ? '/' + det.mode : ''} (${p.join(' ')})`;
+}
+
+// ── Etalon rasm (faqat xotirada — hech qayerga saqlanmaydi) ──
+let refDataUrl = null;
+$('photoFile').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    refDataUrl = rd.result;
+    $('photoPreview').src = refDataUrl;
+    $('photoPreview').style.display = 'block';
+    $('fileLabel').textContent = '✓ ' + f.name;
+    $('fileLabel').classList.add('has');
+  };
+  rd.readAsDataURL(f);
+});
+
+// ── Liveness ──
+const MSG = {
+  connecting: 'Ulanmoqda...', no_face: 'Yuzingizni kameraga qarating',
+  too_far: 'Yaqinroq keling', too_close: 'Uzoqroq turing',
+  look_left: 'Ozroq chapga qarang', look_right: "Ozroq o'ngga qarang",
+  in_range: 'Tekshirilmoqda...', flash: "Yorug'lik tekshiruvi — qimirlamang",
+  live: 'Tasdiqlandi ✓', spoof: 'Soxta yuz aniqlandi ✗', error: 'Xato yuz berdi',
+};
+const CLR = { live: '#3fb950', spoof: '#f85149', error: '#f85149', in_range: '#58a6ff', flash: '#d29922',
+              look_left: '#d29922', look_right: '#d29922' };
+
+function setStatus(s, progress) {
+  $('statusText').textContent = MSG[s] || s;
+  $('statusText').style.color = CLR[s] || '#e6edf3';
+  $('statusDot').style.background = CLR[s] || '#7d8590';
+  $('statusDot').className = 'dot' + ((s === 'live' || s === 'spoof' || s === 'error') ? '' : ' pulse');
+  $('progressBar').style.width = (progress || 0) + '%';
+}
+
+function log(msg) {
+  const t = new Date().toLocaleTimeString();
+  $('logBox').innerHTML += `[${t}] ${msg}<br>`;
+  $('logBox').scrollTop = $('logBox').scrollHeight;
+}
+
+function setFlash(color) {
+  flashColor = color;
+  const ov = $('flashOverlay');
+  if (color) { ov.style.backgroundColor = color; ov.style.display = 'block'; }
+  else ov.style.display = 'none';
+}
+
+function capture() {
+  const v = $('video'), c = $('canv');
+  if (v.readyState < 2 || !v.videoWidth) return null;
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0);
+  return c.toDataURL('image/jpeg', 0.82);
+}
+
+function stopAll(keepResult) {
+  if (timer) { clearInterval(timer); timer = null; }
+  if (ws) { try { ws.close(); } catch {} ws = null; }
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; $('video').srcObject = null; }
+  setFlash(null);
+  busy = false;
+  $('startBtn').style.display = '';
+  $('stopBtn').style.display = 'none';
+  if (!keepResult) setStatus('connecting', 0);
+}
+
+$('stopBtn').addEventListener('click', () => { stopAll(false); $('statusText').textContent = "To'xtatildi"; });
+
+$('startBtn').addEventListener('click', async () => {
+  if (!refDataUrl) {
+    $('statusText').textContent = 'Avval etalon rasm tanlang';
+    $('statusText').style.color = '#f85149';
+    return;
+  }
+  $('resultCard').style.display = 'none';
+  $('logBox').innerHTML = '';
+  $('startBtn').style.display = 'none';
+  $('stopBtn').style.display = '';
+  setStatus('connecting', 0);
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }
+    });
+    $('video').srcObject = stream;
+  } catch (e) {
+    setStatus('error', 0); log('Kamera xatosi: ' + e.message);
+    stopAll(true); return;
+  }
+
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const pid = $('personId').value.trim();
+  // identify=0 — bu sayt enroll'siz sof 1:1 rejim: liveness'dan keyin bazadan
+  // qidirilmasin (aks holda auditda har sessiya "not_found" bo'lib qoladi).
+  const url = `${proto}://${location.host}/api/liveness/ws?api_key=${encodeURIComponent($('apiKey').value.trim())}&identify=0` +
+              (pid ? `&person_id=${encodeURIComponent(pid)}` : '');
+  log('WS ulanish...');
+  ws = new WebSocket(url);
+
+  ws.onopen = () => {
+    log('Ulandi');
+    setStatus('no_face', 0);
+    timer = setInterval(() => {
+      if (busy || !ws || ws.readyState !== WebSocket.OPEN) return;
+      const img = capture();
+      if (!img) return;
+      busy = true;
+      lastFrame = img;  // natijada ko'rsatish uchun (serverga saqlanmaydi)
+      ws.send(flashColor ? JSON.stringify({ img, flash: flashColor }) : img);
+    }, 250);
+  };
+
+  ws.onmessage = e => {
+    busy = false;
+    let d; try { d = JSON.parse(e.data); } catch { return; }
+    if (d.type === 'ping') return;
+
+    if (d.status === 'flash' && d.color) {
+      if (flashColor !== d.color) log('FLASH: ' + d.color);
+      setFlash(d.color);
+    } else if (flashColor) setFlash(null);
+
+    if (d.det) {
+      lastDet = d.det;
+      $('engineTag').style.display = '';
+      $('engineTag').textContent = detStr(d.det);
+    }
+    if (d.score !== undefined) log(`score=${d.score}${d.det ? ' · ' + detStr(d.det) : ''}`);
+    setStatus(d.status, d.status === 'in_range' ? Math.round((d.progress ?? 0) * 100)
+             : d.status === 'flash' ? 100 : 0);
+
+    if (d.status === 'live' || d.status === 'spoof') {
+      if (d.det) lastDet = d.det;
+      log('YAKUN: ' + d.status
+        + (d.reason ? ' · sabab=' + d.reason : '')
+        + (d.det ? ' · ' + detStr(d.det) : ''));
+      stopAll(true);
+      if (d.status === 'live') doCompare(d);   // liveness o'tdi → 1:1 solishtirish
+      else showResult(d, null);
+    }
+  };
+  ws.onerror = () => { setStatus('error', 0); log('WS xato'); };
+  ws.onclose = () => { if (timer) { log('WS yopildi'); stopAll(true); } };
+});
+
+// ── 1:1 solishtirish (liveness o'tgach) ──
+async function doCompare(d) {
+  $('statusText').textContent = 'Taqqoslanmoqda...';
+  let cmp = null;
+  try {
+    const r = await fetch('/api/compare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': $('apiKey').value.trim() },
+      body: JSON.stringify({
+        image1: refDataUrl,
+        image2: lastFrame,
+        person_id: $('personId').value.trim() || undefined,
+      })
+    });
+    cmp = await r.json();
+    log(`compare: same=${cmp.same_person} sim=${cmp.similarity}`);
+  } catch (e) {
+    cmp = { error: e.message };
+    log('compare xato: ' + e.message);
+  }
+  showResult(d, cmp);
+}
+
+// ── Natija ──
+function showResult(d, cmp) {
+  $('resultCard').style.display = 'block';
+  let html;
+  if (d.status === 'spoof') {
+    html = `<p class="result-spoof">SPOOF — soxta yuz / ekran aniqlandi</p>`;
+    if (d.reason) html += `<p style="color:#f85149;font-size:13px;margin-top:6px">Sabab: ${REASON[d.reason] ?? d.reason}</p>`;
+  } else if (cmp && !cmp.error && cmp.similarity !== undefined) {
+    const pct = (cmp.similarity * 100).toFixed(1);
+    html = cmp.same_person
+      ? `<p class="result-live">MOS KELDI ✓ — o'xshashlik ${pct}%</p>`
+      : `<p class="result-spoof">MOS KELMADI ✗ — o'xshashlik ${pct}%</p>`;
+    html += `<p style="color:#7d8590;font-size:12px;margin-top:4px">Liveness o'tdi, etalon rasm bilan 1:1 solishtirildi (threshold ${cmp.threshold ?? '—'})</p>`;
+  } else {
+    html = `<p class="result-live">LIVE — tirik yuz tasdiqlandi</p>`;
+    html += `<p style="color:#d29922;font-size:13px;margin-top:6px">Solishtirish xatosi: ${cmp?.error ?? cmp?.detail ?? "noma'lum"}</p>`;
+  }
+  // Etalon + jonli kadr yonma-yon (ikkalasi ham faqat ko'rsatish uchun)
+  let imgs = '';
+  if (refDataUrl) imgs += `<div style="text-align:center"><img src="${refDataUrl}" style="width:96px;height:96px;border-radius:10px;object-fit:cover"><p style="font-size:10px;color:#7d8590;margin-top:4px">Etalon</p></div>`;
+  if (lastFrame) imgs += `<div style="text-align:center"><img src="${lastFrame}" style="width:96px;height:96px;border-radius:10px;object-fit:cover;transform:scaleX(-1)"><p style="font-size:10px;color:#7d8590;margin-top:4px">Jonli kadr</p></div>`;
+  if (imgs) html += `<div style="display:flex;gap:12px;margin-top:10px">${imgs}</div>`;
+  if (lastDet) html += `<p style="color:#7d8590;font-size:12px;margin-top:10px;font-family:Consolas,monospace">Anti-spoof: ${detStr(lastDet)}</p>`;
+  html += `<details><summary>To'liq JSON</summary><div class="out ok" style="display:block">liveness: ${JSON.stringify(d, null, 2)}\n\ncompare: ${JSON.stringify(cmp, null, 2)}</div></details>`;
+  $('resultBody').innerHTML = html;
+  $('resultCard').scrollIntoView({ behavior: 'smooth' });
+}
+</script>
+</body>
+</html>

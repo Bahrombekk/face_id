@@ -1,0 +1,204 @@
+
+# ══════════════════════════════════════════════════════════════
+#  Production compose — builds images on the server
+#  Usage:
+#      docker compose -f docker-compose.prod.yml up -d --build
+# ══════════════════════════════════════════════════════════════
+
+# Log rotatsiyasi — json-file cheksiz o'sib diskni to'ldirmasligi uchun.
+# Har servisga `logging: *default-logging` bilan qo'llanadi.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ─── Databases ───────────────────────────────────────────────
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: ndt_postgres
+    logging: *default-logging
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - db
+
+  redis:
+    image: redis:7-alpine
+    container_name: ndt_redis
+    logging: *default-logging
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - db
+
+  # ─── Services ────────────────────────────────────────────────
+  auth:
+    build: ./services/auth
+    container_name: ndt_auth
+    logging: *default-logging
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-30}
+      PORT: 8001
+      ENVIRONMENT: production
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://${DOMAIN:-localhost}}
+      COOKIE_SECURE: "true"
+      COOKIE_DOMAIN: ${DOMAIN:-localhost}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-ndt}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@ndt.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - backend
+      - db
+
+  organization:
+    build: ./services/organization
+    container_name: ndt_organization
+    logging: *default-logging
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}
+      REDIS_URL: redis://redis:6379/1
+      JWT_SECRET: ${JWT_SECRET}
+      PORT: 8002
+      ENVIRONMENT: production
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://${DOMAIN:-localhost}}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - backend
+      - db
+
+  face-core:
+    build: ./services/face-core
+    container_name: ndt_face_core
+    logging: *default-logging
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}
+      REDIS_URL: redis://redis:6379/2
+      PORT: 8003
+      FACE_MODEL: ${FACE_MODEL:-buffalo_l}
+      SIMILARITY_THRESHOLD: ${SIMILARITY_THRESHOLD:-0.45}
+      LOG_REDIS_CHANNEL: audit_logs
+      JWT_SECRET: ${JWT_SECRET}
+      ENVIRONMENT: production
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://${DOMAIN:-localhost}}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - face_models:/home/appuser/.insightface
+      - face_photos:/app/photos
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 6G
+    networks:
+      - backend
+      - db
+
+  gateway:
+    build: ./services/gateway
+    container_name: ndt_gateway
+    logging: *default-logging
+    environment:
+      REDIS_URL: redis://redis:6379/3
+      AUTH_SERVICE_URL: http://auth:8001
+      ORG_SERVICE_URL: http://organization:8002
+      FACE_CORE_URL: http://face-core:8003
+      PORT: 8000
+      ENVIRONMENT: production
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://${DOMAIN:-localhost}}
+    depends_on:
+      - auth
+      - organization
+      - face-core
+    restart: unless-stopped
+    networks:
+      - frontend
+      - backend
+      - db
+
+  # ─── Frontend ────────────────────────────────────────────────
+  frontend:
+    build: ./frontend
+    container_name: ndt_frontend
+    logging: *default-logging
+    depends_on:
+      - gateway
+    restart: unless-stopped
+    networks:
+      - frontend
+
+  # ─── Nginx (Reverse Proxy / SSL) ─────────────────────────────
+  nginx:
+    build: ./nginx
+    container_name: ndt_nginx
+    logging: *default-logging
+    ports:
+      # 6000 EMAS: Chrome/Firefox 6000-portni bloklaydi (X11, ERR_UNSAFE_PORT).
+      - "6080:80"
+      # Host'ning 443'i band (host nginx/panel) — docker nginx 8443'da chiqadi.
+      # Sayt: https://<IP>:8443 (self-signed → "Advanced → Proceed"). Kamera
+      # HTTPS bo'lgani uchun ishlaydi; port raqami muhim emas.
+      - "8443:443"
+    volumes:
+      # Self-signed sertifikatlar (git'da yo'q — serverda `bash nginx/generate-certs.sh`
+      # bilan yaratiladi). IP/LAN orqali kamera uchun HTTPS majburiy (getUserMedia).
+      - ./nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      - gateway
+      - frontend
+    restart: unless-stopped
+    networks:
+      - frontend
+
+networks:
+  frontend:
+    driver: bridge
+  backend:
+    driver: bridge
+  db:
+    driver: bridge
+    internal: true
+
+volumes:
+  postgres_data:
+  redis_data:
+  face_models:
+  face_photos:

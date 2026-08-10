@@ -1,0 +1,42 @@
+# ══════════════════════════════════════════════════════════════
+#  VAQTINCHALIK SINOV FAYLI — topshirishdan oldin o'chirib tashlang.
+#
+#  Das-Uty-face stack'i 6001-6009 portlarini egallab turgani uchun
+#  NDT-face'ni 7001-7009 da ko'tarish uchun ishlatiladi:
+#
+#    docker compose -f docker-compose.yml -f docker-compose.testports.yml up -d
+# ══════════════════════════════════════════════════════════════
+
+services:
+  postgres:
+    ports: !override
+      - "7007:5432"
+
+  redis:
+    ports: !override
+      - "7008:6379"
+
+  auth:
+    ports: !override
+      - "7004:8001"
+
+  organization:
+    ports: !override
+      - "7005:8002"
+
+  face-core:
+    ports: !override
+      - "7006:8003"
+
+  gateway:
+    ports: !override
+      - "7003:8000"
+
+  frontend:
+    ports: !override
+      - "7002:3000"
+
+  nginx:
+    ports: !override
+      - "7009:80"
+      - "7001:443"

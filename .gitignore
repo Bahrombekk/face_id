@@ -1,0 +1,46 @@
+# Environment files — never commit real credentials
+.env
+services/**/.env
+!services/**/.env.example
+
+# SSL certificates
+nginx/certs/*.pem
+nginx/certs/*.crt
+nginx/certs/*.key
+
+# Database / persistent data
+data/
+postgres_data/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# Node / Frontend build
+node_modules/
+frontend/.next/
+frontend/dist/
+frontend/build/
+services/face-core/snapshots/
+# OS / Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Docker volumes (local dev)
+docker-volumes/
+
+# Katta FLIP modeli — GitHub release'dan Dockerfile'da wget bilan olinadi (>100MB, git'ga sig'maydi)
+services/face-core/models/flip_image_encoder.onnx
+
+# Lokal baholash/test rasmlari (real/spoof kalibrlash to'plami)
+data imajes/
+
+# Logs
+*.log
