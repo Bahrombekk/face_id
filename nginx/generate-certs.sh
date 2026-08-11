@@ -1,5 +1,9 @@
 #!/bin/bash
 # Generate self-signed SSL certificate for development/testing
+# Nisbiy yo'lga yozadi — nginx/ papkasi ICHIDAN chaqiring:
+#     cd nginx && bash generate-certs.sh
+set -euo pipefail
+
 mkdir -p certs
 
 # SAN'ga o'zingizning LAN/VPN IP'laringizni qo'shish uchun EXTRA_SANS

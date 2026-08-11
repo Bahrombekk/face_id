@@ -32,6 +32,10 @@ make prod-up
 → `https://YOUR_DOMAIN:8443` — asosiy manzil  
 → `http://YOUR_DOMAIN:6080` — HTTP (HTTPS'ga redirect)
 
+> Serverda esa `make prod-up` o'rniga `bash scripts/deploy.sh` ishlating —
+> u `.env` va sertifikatni tekshirib, health check va rollback bilan qo'yadi
+> (pastdagi "Serverga qo'yish" bo'limiga qarang).
+>
 > Nega standart 80/443 emas: serverda host nginx/panel bu portlarni egallagan.
 > Kamera (`getUserMedia`) faqat secure context'da ishlaydi, shuning uchun
 > HTTPS majburiy — port raqami esa muhim emas. Self-signed sertifikatda brauzer
@@ -41,6 +45,10 @@ make prod-up
 > o'zgartiring (**6000 ni ishlatmang** — Chrome/Firefox uni bloklaydi,
 > `ERR_UNSAFE_PORT`). O'zgartirsangiz `scripts/deploy.sh` dagi `HEALTH_URL` ni
 > ham moslang.
+>
+> Sertifikatni qo'lda qayta yaratish (domen/IP o'zgarsa): `make certs`, yoki
+> `cd nginx && EXTRA_SANS="IP:<server-ip>" bash generate-certs.sh` — script
+> nisbiy yo'lga yozgani uchun `nginx/` ichidan chaqirilishi shart.
 
 **Dev mode (har bir servis porti to'g'ridan-to'g'ri ochiq):**
 ```bash
@@ -60,6 +68,63 @@ Login ma'lumotlarini ko'rish:
 ```bash
 make show-admin
 ```
+
+---
+
+---
+
+## Serverga qo'yish (VPS)
+
+`.env` va SSL sertifikat git'da **yo'q** — ular serverda yaratiladi. Ikkalasini
+`scripts/deploy.sh` o'zi tekshiradi: `.env` bo'lmasa aniq xato beradi,
+sertifikat bo'lmasa server IP'lari bilan self-signed yaratadi.
+
+### Birinchi marta
+
+```bash
+# 1. Docker + repo + interaktiv setup (secret'lar, sertifikat) — root'da
+sudo bash scripts/server-setup.sh
+
+# 2. Birinchi deploy
+cd /var/www/face-ndt && bash scripts/deploy.sh
+```
+
+`.env`ni o'zingiz tayyorlagan bo'lsangiz `setup.sh`ni **ishlatmang** — u `.env`ni
+qayta yozadi. Bunda shunchaki:
+
+```bash
+git clone https://github.com/Bahrombekk/face_id.git /var/www/face-ndt
+cd /var/www/face-ndt
+cp .env.example .env && nano .env    # DB_PASSWORD, JWT_SECRET, ADMIN_PASSWORD, DOMAIN
+bash scripts/deploy.sh               # sertifikatni o'zi yaratadi
+```
+
+`.env` da to'ldirilishi shart bo'lgan kalitlar: `DB_PASSWORD`, `JWT_SECRET`
+(≥32 belgi — `openssl rand -hex 32`), `ADMIN_PASSWORD`. `COOKIE_DOMAIN`ni
+**bo'sh** qoldiring — IP orqali kirishda ham login ishlashi uchun shu kerak.
+
+Prod'da faqat **root `.env`** o'qiladi (`docker-compose.prod.yml` env'ni inline
+beradi). `services/*/.env` fayllari faqat dev mode uchun.
+
+### CI/CD (GitHub Actions)
+
+`main`ga push → test → SSH orqali serverda `scripts/deploy.sh`. Boshqa
+branch'ni deploy qilish: **Actions → CI/CD Pipeline → Run workflow**.
+
+Kerakli secret'lar (Settings → Secrets and variables → Actions):
+`HOST`, `USERNAME`, `PASSWORD`, `PORT`.
+
+Health check yiqilsa deploy oxirgi loglarni chiqarib, oldingi commit'ga
+rollback qiladi.
+
+### Birinchi build haqida
+
+face-core image'i og'ir (TensorFlow/deepface + ONNX modellari, FLIP encoder
+Google Drive'dan). ~10 GB bo'sh disk va 6 GB+ RAM kerak, build 20–40 daqiqa.
+Drive kvotasi tugagan bo'lsa build FLIP modelida to'xtaydi — bu yagona tashqi
+bog'liqlik.
+
+`6080` va `8443` portlari bo'sh bo'lishi kerak (host nginx/panel egallamagan).
 
 ---
 
@@ -99,4 +164,6 @@ make logs         # Dev loglar
 make status       # Dev konteyner holati
 make db           # Postgres psql konsoli
 make show-admin   # Admin login ma'lumotlari
+make deploy       # Serverda: preflight + pull + build + health + rollback
+make certs        # Self-signed sertifikatni qayta yaratish
 ```

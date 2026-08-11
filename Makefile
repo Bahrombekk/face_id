@@ -41,3 +41,13 @@ prod-status:
 
 prod-restart:
 	docker compose -f docker-compose.prod.yml restart
+
+# ── Deploy (serverda) ────────────────────────────────────────
+# .env va SSL sertifikatni tekshiradi, kodni pull qiladi, build → health check,
+# yiqilsa oldingi commit'ga rollback qiladi.
+deploy:
+	bash scripts/deploy.sh
+
+# Self-signed sertifikatni qayta yaratish (domen/IP o'zgarsa)
+certs:
+	cd nginx && bash generate-certs.sh

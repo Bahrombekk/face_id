@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Qo'lda ishga tushirish: Actions → CI/CD Pipeline → Run workflow.
+  # Istalgan branch'ni tanlab deploy qilish uchun (main'ga merge qilmasdan).
+  workflow_dispatch:
 
 jobs:
   # ── Test ────────────────────────────────────────────────────
@@ -63,7 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: test
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
     environment: production
 
     steps:
@@ -78,10 +81,14 @@ jobs:
           script_stop: true
           script: |
             DEPLOY_DIR="/var/www/face-ndt"
+            BRANCH="${{ github.ref_name }}"
             REPO_URL="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
             if [[ ! -d "$DEPLOY_DIR/.git" ]]; then
-              git clone "$REPO_URL" "$DEPLOY_DIR"
+              git clone --branch "$BRANCH" "$REPO_URL" "$DEPLOY_DIR"
             fi
             cd "$DEPLOY_DIR"
-            git pull origin main
-            bash scripts/deploy.sh
+            # Har run'da yangi token: GITHUB_TOKEN job tugagach amal qilmaydi,
+            # shuning uchun remote URL'ni yangilab qo'yamiz.
+            git remote set-url origin "$REPO_URL"
+            # fetch/merge, sertifikat, .env tekshiruvi va rollback — deploy.sh ichida.
+            BRANCH="$BRANCH" bash scripts/deploy.sh

@@ -66,7 +66,13 @@ services:
       ENVIRONMENT: production
       CORS_ORIGINS: ${CORS_ORIGINS:-https://${DOMAIN:-localhost}}
       COOKIE_SECURE: "true"
-      COOKIE_DOMAIN: ${DOMAIN:-localhost}
+      # Bo'sh = host-only cookie: brauzer cookie'ni qaysi host'dan kelgan bo'lsa
+      # o'shanga bog'laydi. IP orqali (https://<IP>:8443) kirishda SHU kerak —
+      # `Domain=localhost` yoki `Domain=<IP>` bo'lsa brauzer cookie'ni rad etadi
+      # va login 200 qaytargani bilan keyingi so'rovlar 401 bo'ladi.
+      # Faqat subdomenlar bo'ylab bitta sessiya kerak bo'lsa .env da
+      # COOKIE_DOMAIN=.example.com qilib qo'ying.
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN-}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-ndt}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@ndt.com}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
