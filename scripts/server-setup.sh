@@ -6,8 +6,10 @@ set -euo pipefail
 
 REPO_URL="${REPO_URL:-https://github.com/Bahrombekk/face_id.git}"
 BRANCH="${BRANCH:-main}"
-DEPLOY_DIR="/var/www/face-ndt"
 DEPLOY_USER="${SUDO_USER:-ubuntu}"
+# Deploy user'ning home'i ichida: root'siz git pull/build qilinadi va CI ham
+# shu yo'lni ishlatadi (.github/workflows/deploy.yml → $HOME/face-ndt).
+DEPLOY_DIR="${DEPLOY_DIR:-/home/${DEPLOY_USER}/face-ndt}"
 
 echo "=== [1/5] Install Docker ==="
 apt-get update -qq

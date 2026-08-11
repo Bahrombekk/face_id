@@ -86,15 +86,15 @@ sertifikat bo'lmasa server IP'lari bilan self-signed yaratadi.
 sudo bash scripts/server-setup.sh
 
 # 2. Birinchi deploy
-cd /var/www/face-ndt && bash scripts/deploy.sh
+cd ~/face-ndt && bash scripts/deploy.sh
 ```
 
 `.env`ni o'zingiz tayyorlagan bo'lsangiz `setup.sh`ni **ishlatmang** — u `.env`ni
 qayta yozadi. Bunda shunchaki:
 
 ```bash
-git clone https://github.com/Bahrombekk/face_id.git /var/www/face-ndt
-cd /var/www/face-ndt
+git clone https://github.com/Bahrombekk/face_id.git ~/face-ndt
+cd ~/face-ndt
 cp .env.example .env && nano .env    # DB_PASSWORD, JWT_SECRET, ADMIN_PASSWORD, DOMAIN
 bash scripts/deploy.sh               # sertifikatni o'zi yaratadi
 ```

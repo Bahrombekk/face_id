@@ -80,7 +80,9 @@ jobs:
           command_timeout: 40m
           script_stop: true
           script: |
-            DEPLOY_DIR="/var/www/face-ndt"
+            # SSH user'ning home'i ichida — sudo talab qilmaydi.
+            # Boshqa joyga qo'ysangiz shu qatorni o'zgartiring.
+            DEPLOY_DIR="$HOME/face-ndt"
             BRANCH="${{ github.ref_name }}"
             REPO_URL="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
             if [[ ! -d "$DEPLOY_DIR/.git" ]]; then
