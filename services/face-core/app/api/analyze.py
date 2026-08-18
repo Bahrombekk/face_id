@@ -249,10 +249,13 @@ async def _save_compare_snapshots(
 
 
 def _detect_faces(img_bgr: np.ndarray) -> list:
+    # MUHIM: insightface BGR kutadi (loyihaning qolgan joylari — enroll/verify/
+    # liveness — ham BGR beradi). Ilgari bu yerda RGB'ga aylantirib yuborilardi:
+    # rang kanallari almashib, chegara-holat rasmlarda detektor yuz topolmay
+    # qolar va embeddinglar enroll'dagilar bilan nomuvofiq bo'lardi.
     from app.core.infer_lock import INFER_LOCK
-    rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
     with INFER_LOCK:
-        return get_face_app().get(rgb)
+        return get_face_app().get(img_bgr)
 
 
 def _largest_face(faces: list):
@@ -403,8 +406,8 @@ async def compare_faces(body: CompareFacesBody):
 def _compare_result(img1: np.ndarray, img2: np.ndarray) -> dict | None:
     """Ikki BGR rasmdan eng katta yuzlarni olib o'xshashlikni hisoblaydi.
 
-    Yuz topilmasa None qaytaradi — chaqiruvchi buni audit logga "no_face"
-    deb yozib, keyin 400 qaytaradi.
+    Yuz topilmasa {"no_face": ["image1"|"image2", ...]} qaytaradi — chaqiruvchi
+    buni audit logga "no_face" deb yozib, qaysi rasmda ekanini 400 da aytadi.
 
     /compare-faces/upload va /compare-faces/compare uchun umumiy mantiq —
     ikkala endpoint bir xil javob qaytarishi uchun.
@@ -413,7 +416,8 @@ def _compare_result(img1: np.ndarray, img2: np.ndarray) -> dict | None:
     faces2 = _detect_faces(img2)
 
     if not faces1 or not faces2:
-        return None
+        missing = [name for name, f in (("image1", faces1), ("image2", faces2)) if not f]
+        return {"no_face": missing}
 
     emb1 = _largest_face(faces1).embedding
     emb2 = _largest_face(faces2).embedding
@@ -451,13 +455,14 @@ async def _finish_compare(
     if ctx is None or ctx.get("save_snapshots", True):
         background_tasks.add_task(_save_compare_snapshots, snap_id, img1, img2)
 
-    if res is None:
+    if res is not None and "no_face" in res:
+        missing = ", ".join(res["no_face"])
         await _log_compare(
             db, ctx=ctx, request=request, api_key=api_key,
             result="no_face", latency_ms=latency, request_id=snap_id,
-            error_msg="Bir yoki ikkala rasmda yuz topilmadi",
+            error_msg=f"Yuz topilmadi: {missing}",
         )
-        raise HTTPException(status_code=400, detail="Bir yoki ikkala rasmda yuz topilmadi")
+        raise HTTPException(status_code=400, detail=f"Yuz topilmadi: {missing}")
 
     await _log_compare(
         db, ctx=ctx, request=request, api_key=api_key,
