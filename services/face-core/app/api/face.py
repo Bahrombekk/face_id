@@ -29,6 +29,7 @@ from app.schemas.face import (
     BatchEnrollRequest, BatchEnrollResponse,
     VerifyRequest, VerifyResponse,
     IdentifyRequest, IdentifyResponse, IdentifyMatch,
+    LivenessCheckRequest, LivenessCheckResponse,
     PersonOut,
 )
 
@@ -732,6 +733,84 @@ async def verify(
         match=matched, confidence=round(float(confidence), 4),
         person_id=body.person_id, threshold=threshold,
         liveness_score=liveness_score,
+    )
+
+
+# ─── Liveness check (bir kadr, WS'siz) ───────────────────────
+
+@router.post(
+    "/liveness/check",
+    response_model=LivenessCheckResponse,
+    summary="Bir kadrlik liveness tekshiruvi (WS'siz)",
+    description=(
+        "Bitta rasmni sozlamadagi anti-spoof engine (masalan **FLIP**) bilan tekshiradi — "
+        "WebSocket oqimisiz, oddiy HTTP so'rov.\n\n"
+        "Sekin/beqaror internetda `liveness/ws` o'rniga ishlatiladi: klient bitta kadr "
+        "yuboradi, javobda jonlilik balli keladi. Harakat (blink/bosh) TALAB QILINMAYDI — "
+        "tekshiruv faqat tekstura + telefon/ekran signallariga asoslanadi.\n\n"
+        "- `live: true` — jonli yuz (score ≥ threshold va telefon/ekran aniqlanmagan)\n"
+        "- `status: too_far/too_close` — yuz masofasi noto'g'ri, kadr baholanmadi"
+    ),
+    responses={
+        **_COMMON_ERRORS,
+        400: {"description": "Rasmda yuz topilmadi yoki rasm yaroqsiz", "content": _ERR("Rasmda yuz topilmadi")},
+    },
+)
+async def liveness_check(
+    body: LivenessCheckRequest,
+    request: Request,
+    x_api_key: Optional[str] = Header(None),
+    db: AsyncSession = Depends(get_db),
+):
+    t0 = time.monotonic()
+    ctx = await _get_context(db, x_api_key, request)
+    engine = ctx.get("spoof_engine", "ensemble")
+    spoof_thr = float(ctx.get("spoof_threshold", 0.5))
+
+    loop = asyncio.get_event_loop()
+    try:
+        info = await loop.run_in_executor(None, _run_liveness_frame, body.image, engine)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    if info is None:
+        await write_audit_log(
+            db, action="liveness_check", result="no_face",
+            model=ctx["model"], latency_ms=int((time.monotonic() - t0) * 1000),
+            ip_address=_ip(request), api_key_prefix=_key_prefix(x_api_key),
+            project_key=ctx["project_key"],
+        )
+        await db.commit()
+        raise HTTPException(status_code=400, detail="Rasmda yuz topilmadi")
+
+    if info["status"] in ("too_far", "too_close"):
+        # Masofa noto'g'ri — spoof ball hisoblanmagan, baho yo'q
+        return LivenessCheckResponse(
+            live=False, score=0.0, threshold=spoof_thr,
+            engine=engine, status=info["status"], phone=False, screen=False, det=None,
+        )
+
+    device = bool(info["phone"] or info.get("screen", False))
+    score = float(info["score"])
+    live = score >= spoof_thr and not device
+    det = info.get("det") or {}
+
+    await write_audit_log(
+        db, action="liveness_check",
+        result="live" if live else "spoof",
+        confidence=round(score, 4),
+        model=ctx["model"], latency_ms=int((time.monotonic() - t0) * 1000),
+        ip_address=_ip(request), api_key_prefix=_key_prefix(x_api_key),
+        project_key=ctx["project_key"],
+        error_msg=None if live else _spoof_det_str(det, "phone" if device else "texture"),
+    )
+    await db.commit()
+
+    return LivenessCheckResponse(
+        live=live, score=round(score, 4), threshold=spoof_thr,
+        engine=str(det.get("engine") or engine), status="ok",
+        phone=bool(info["phone"]), screen=bool(info.get("screen", False)),
+        det=det,
     )
 
 

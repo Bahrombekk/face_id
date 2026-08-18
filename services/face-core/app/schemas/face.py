@@ -93,6 +93,31 @@ class VerifyResponse(BaseModel):
     liveness_score: Optional[float] = Field(None, description="Anti-spoofing balli (null = tekshirilmagan)")
 
 
+# ─── Liveness check (bir kadr, WS'siz) ────────────────────────
+
+class LivenessCheckRequest(BaseModel):
+    image: str = Field(..., description=_IMG_DESC, example=_IMG_EXAMPLE)
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "image": _IMG_EXAMPLE,
+            }
+        }
+    }
+
+
+class LivenessCheckResponse(BaseModel):
+    live: bool = Field(..., description="Jonli yuz deb topilsa `true`")
+    score: float = Field(..., description="Anti-spoof balli (0.0 – 1.0, 1 → jonli)", example=0.9873)
+    threshold: float = Field(..., description="Sozlamadagi spoof chegarasi", example=0.5)
+    engine: str = Field(..., description="Ishlatilgan engine: flip | ensemble | ensemble(fallback) | both", example="flip")
+    status: str = Field(..., description="ok | too_far | too_close", example="ok")
+    phone: bool = Field(False, description="Yuz telefon/ekran ichida aniqlandi")
+    screen: bool = Field(False, description="Ekran letterbox (qora hoshiya) signali")
+    det: Optional[dict] = Field(None, description="Per-model ballar (debug)")
+
+
 # ─── Identify (1:N) ───────────────────────────────────────────
 
 class IdentifyRequest(BaseModel):

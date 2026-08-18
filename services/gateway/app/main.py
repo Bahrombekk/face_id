@@ -47,6 +47,7 @@ ROUTES = {
     "/employees":       settings.FACE_CORE_URL,
     "/sessions":        settings.FACE_CORE_URL,
     "/session":         settings.FACE_CORE_URL,
+    "/liveness":        settings.FACE_CORE_URL,
     "/logs":            settings.FACE_CORE_URL,
     "/stats":           settings.FACE_CORE_URL,
     "/analyze-emotion": settings.FACE_CORE_URL,
