@@ -116,6 +116,11 @@ class LivenessCheckResponse(BaseModel):
     phone: bool = Field(False, description="Yuz telefon/ekran ichida aniqlandi")
     screen: bool = Field(False, description="Ekran letterbox (qora hoshiya) signali")
     det: Optional[dict] = Field(None, description="Per-model ballar (debug)")
+    snapshot_id: Optional[str] = Field(
+        None,
+        description="Saqlangan kadr ID si — rasm `GET /compare/snapshot/{id}` orqali olinadi. "
+                    "Spoof'da har doim, live'da save_snapshots yoqiq bo'lsa to'ldiriladi.",
+    )
 
 
 # ─── Identify (1:N) ───────────────────────────────────────────

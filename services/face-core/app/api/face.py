@@ -795,6 +795,12 @@ async def liveness_check(
     live = score >= spoof_thr and not device
     det = info.get("det") or {}
 
+    # Snapshot: spoof/rad — HAR DOIM saqlanadi (qaysi rasm rad etilgani logda
+    # ko'rinsin, hujum dalili). Live — faqat save_snapshots yoqiq bo'lsa.
+    snap_id = None
+    if (not live) or ctx.get("save_snapshots", True):
+        snap_id = await _save_probe_snapshot(body.image)
+
     await write_audit_log(
         db, action="liveness_check",
         result="live" if live else "spoof",
@@ -802,6 +808,7 @@ async def liveness_check(
         model=ctx["model"], latency_ms=int((time.monotonic() - t0) * 1000),
         ip_address=_ip(request), api_key_prefix=_key_prefix(x_api_key),
         project_key=ctx["project_key"],
+        request_id=snap_id,
         error_msg=None if live else _spoof_det_str(det, "phone" if device else "texture"),
     )
     await db.commit()
@@ -810,7 +817,7 @@ async def liveness_check(
         live=live, score=round(score, 4), threshold=spoof_thr,
         engine=str(det.get("engine") or engine), status="ok",
         phone=bool(info["phone"]), screen=bool(info.get("screen", False)),
-        det=det,
+        det=det, snapshot_id=snap_id,
     )
 
 
