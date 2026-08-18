@@ -1568,16 +1568,22 @@ async def compare_faces(
     if not image1 or not image2:
         raise HTTPException(400, "image1 va image2 majburiy")
 
-    r1 = extract_embedding(image1)
-    r2 = extract_embedding(image2)
+    # Rasmlar BIR marta yuklab dekodlanadi — snapshot ham shu arraylardan
+    # saqlanadi (URL manbani fonda qayta fetch qilish sekin/yiqilar edi,
+    # natijada logda request_id bo'lib snapshot bo'lmasdi → 404).
+    from app.core.face_engine import extract_embedding_img
+    img1_arr = load_image_from_source(image1)
+    img2_arr = load_image_from_source(image2)
+    r1 = extract_embedding_img(img1_arr)
+    r2 = extract_embedding_img(img2_arr)
 
     if r1 is None:
         raise HTTPException(400, "image1 da yuz topilmadi")
     if r2 is None:
         raise HTTPException(400, "image2 da yuz topilmadi")
 
-    emb1, q1, _ = r1
-    emb2, q2, _ = r2
+    emb1, q1, _, img1_arr = r1
+    emb2, q2, _, img2_arr = r2
     person_id = body.get("person_id") or None
 
     # ── Sof 1:1 solishtirish (stateless, DB'ga murojaat qilinmaydi) ──
@@ -1612,27 +1618,23 @@ async def compare_faces(
     # hech narsa yozilmaydi, faqat log sahifasi uchun rasm fayllari saqlanadi.
     async def _bg_work():
         try:
-            import base64 as _b64bg, os as _osbg, requests as _reqs
+            # Snapshot allaqachon dekodlangan arraylardan yoziladi — manba
+            # URL bo'lsa uni QAYTA yuklamaymiz (ikkinchi fetch sekin/yiqilib,
+            # logda request_id bo'lib snapshot yo'q holatga olib kelardi).
+            import cv2 as _cvbg, os as _osbg
             _SNAP_DIR = "/app/snapshots"
             _osbg.makedirs(_SNAP_DIR, exist_ok=True)
 
-            def _save_img_bg(src: str, fname: str) -> str:
-                if src.startswith("http://") or src.startswith("https://"):
-                    from app.core.face_engine import _assert_public_url
-                    _assert_public_url(src)  # SSRF himoyasi
-                    resp = _reqs.get(src, timeout=15, allow_redirects=False,
-                                     headers={"User-Agent": "FaceID-Platform/1.0"})
-                    resp.raise_for_status()
-                    img_bytes = resp.content
-                else:
-                    raw = src.split(",", 1)[1] if "," in src else src
-                    img_bytes = _b64bg.b64decode(raw)
+            def _save_arr_bg(arr, fname: str) -> str:
+                ok, buf = _cvbg.imencode(".jpg", arr, [int(_cvbg.IMWRITE_JPEG_QUALITY), 90])
+                if not ok:
+                    raise ValueError(f"jpg encode xato: {fname}")
                 with open(f"{_SNAP_DIR}/{fname}", "wb") as _f:
-                    _f.write(img_bytes)
+                    _f.write(buf.tobytes())
                 return f"/snapshots/{fname}"
 
-            ref_path  = _save_img_bg(image1, f"{snap_id}_ref.jpg")
-            live_path = _save_img_bg(image2, f"{snap_id}_live.jpg")
+            ref_path  = _save_arr_bg(img1_arr, f"{snap_id}_ref.jpg")
+            live_path = _save_arr_bg(img2_arr, f"{snap_id}_live.jpg")
 
             async with AsyncSessionLocal() as bg_db:
                 await bg_db.execute(

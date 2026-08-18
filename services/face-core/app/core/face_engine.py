@@ -157,6 +157,17 @@ def extract_embedding(image_source: str) -> tuple[np.ndarray, float, dict] | Non
     Raises ValueError for invalid image format.
     """
     img = load_image_from_source(image_source)  # ValueError ni yuqoriga uzatadi
+    r = extract_embedding_img(img)
+    return None if r is None else r[:3]
+
+
+def extract_embedding_img(img: np.ndarray) -> tuple[np.ndarray, float, dict, np.ndarray] | None:
+    """extract_embedding'ning allaqachon dekodlangan rasm bilan ishlaydigan
+    varianti. Qo'shimcha 4-element — ishlatilgan img (hoshiya qo'shilgan
+    bo'lishi mumkin): chaqiruvchi snapshot'ni shu arraydan saqlasa, URL
+    manbani QAYTA yuklab o'tirmaydi (sekin/yiqiladigan ikkinchi fetch yo'q).
+    Returns (embedding, composite_quality, metrics, img) yoki None.
+    """
     faces, img = detect_faces_padded(img)
 
     if not faces:
@@ -175,7 +186,7 @@ def extract_embedding(image_source: str) -> tuple[np.ndarray, float, dict] | Non
     if face_crop.size == 0:
         metrics = {"det_score": det_score, "laplacian": 0.0, "contrast": 0.0, "brightness": 0.0,
                    "bbox": best_face.bbox.tolist()}
-        return best_face.embedding, det_score, metrics
+        return best_face.embedding, det_score, metrics, img
 
     lap, contrast, brightness = _face_image_quality(face_crop)
 
@@ -189,7 +200,7 @@ def extract_embedding(image_source: str) -> tuple[np.ndarray, float, dict] | Non
         "brightness": round(brightness, 4),
         "bbox":       best_face.bbox.tolist(),
     }
-    return best_face.embedding, composite, metrics
+    return best_face.embedding, composite, metrics, img
 
 
 def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
