@@ -119,13 +119,30 @@ def detect_screens(img_bgr: np.ndarray) -> list[dict]:
     return results
 
 
-def face_in_screens(screens: list[dict], face_bbox, min_overlap: float = _TRIGGER_OVERLAP) -> tuple[bool, dict | None]:
+# Yuz kadrning shundan katta qismini egallasa telefon-veto O'CHIRILADI:
+# replay hujumida (model o'qitilgan o'rta masofa stsenariysi) telefon ichidagi
+# yuz kadrda KICHIK bo'ladi. Katta/yaqin yuz = jonli odam yoki kadr-to'ldirgan
+# replay — ikkinchisini bu model baribir ko'rmaydi (hujjatga qarang), uni
+# tekstura (FLIP/ansambl) qatlami ushlaydi. Sinf/ofisdagi monitorlar esa katta
+# yuz bilan kesishib yolg'on PHONE_TRIGGER berardi.
+_FACE_FRAC_VETO_OFF = 0.20
+
+
+def face_in_screens(
+    screens: list[dict],
+    face_bbox,
+    frame_shape=None,
+    min_overlap: float = _TRIGGER_OVERLAP,
+) -> tuple[bool, dict | None]:
     """Yuz bbox'i ishonchli telefon bbox ichida turibdimi.
 
     Yuz maydonining `min_overlap` qismi (conf >= _TRIGGER_CONF) telefon bbox
     bilan kesishsa True — yuz ekranda ko'rsatilayapti (replay hujum). Fondagi
     telefonlar (yuz bilan kesishmaydigan) hisobga olinmaydi — model fon
     obyektlariga yolg'on-pozitiv beradi, overlap sharti buni to'sadi.
+
+    `frame_shape` (img.shape) berilsa qo'shimcha plausibility: yuz kadrning
+    _FACE_FRAC_VETO_OFF dan katta qismini egallasa veto ishlamaydi.
 
     Returns: (spoof: bool, screen: dict | None)
     """
@@ -134,6 +151,11 @@ def face_in_screens(screens: list[dict], face_bbox, min_overlap: float = _TRIGGE
 
     fx1, fy1, fx2, fy2 = [float(v) for v in face_bbox]
     face_area = max(1.0, (fx2 - fx1) * (fy2 - fy1))
+
+    if frame_shape is not None:
+        frame_area = float(max(1, int(frame_shape[0]) * int(frame_shape[1])))
+        if face_area / frame_area > _FACE_FRAC_VETO_OFF:
+            return False, None
 
     for s in screens:
         if s["conf"] < _TRIGGER_CONF:
@@ -154,4 +176,4 @@ def face_in_screens(screens: list[dict], face_bbox, min_overlap: float = _TRIGGE
 
 def face_on_screen(img_bgr: np.ndarray, face_bbox, min_overlap: float = _TRIGGER_OVERLAP) -> tuple[bool, dict | None]:
     """detect_screens + face_in_screens qulaylik wrapper'i."""
-    return face_in_screens(detect_screens(img_bgr), face_bbox, min_overlap)
+    return face_in_screens(detect_screens(img_bgr), face_bbox, img_bgr.shape, min_overlap)

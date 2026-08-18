@@ -2675,7 +2675,7 @@ def _run_liveness_frame(img_data: str, engine: str = "ensemble"):
     cues = liveness_landmarks(face, face.bbox)  # ear/mar/nose (active-liveness uchun)
 
     screens = detect_screens(img)
-    phone, screen = face_in_screens(screens, face.bbox)
+    phone, screen = face_in_screens(screens, face.bbox, img.shape)
     is_screen, lb = letterbox_screen(img)  # simmetrik qora-zolak ekran signali
     # Per-model kalibrlash logi: veto chegarasini keyinchalik shu taqsimotdan tanlaymiz
     print(f"[anti_spoof] engine={det['engine']} fx={det['facenox']} mv={det['minivision']} "
