@@ -49,6 +49,30 @@ def get_face_app() -> FaceAnalysis:
         return _face_app
 
 
+def detect_faces_padded(img: np.ndarray) -> tuple[list, np.ndarray]:
+    """Yuz aniqlash — bo'sh chiqsa hoshiya bilan QAYTA urinadi.
+
+    RetinaFace (det 640) kadrni deyarli to'ldirib turgan juda yaqin yuzni
+    o'tkazib yuboradi (tor kadrlangan hujjat/exam rasmlari). Chetlarni
+    replicate-hoshiya bilan kengaytirsak yuz kadr nisbatida kichrayadi va
+    detektor topadi. (Replicate — sun'iy simmetrik polosa hosil qilmaydi,
+    aks holda letterbox ekran-signali yolg'on ishlab ketardi.)
+
+    Returns (faces, ishlatilgan_img) — bbox koordinatalari AYNAN qaytarilgan
+    img'ga tegishli, chaqiruvchi keyingi hisoblarda shu img'ni ishlatishi SHART.
+    """
+    app = get_face_app()
+    with INFER_LOCK:
+        faces = app.get(img)
+    if faces:
+        return faces, img
+    h, w = img.shape[:2]
+    padded = cv2.copyMakeBorder(img, h // 2, h // 2, w // 2, w // 2, cv2.BORDER_REPLICATE)
+    with INFER_LOCK:
+        faces = app.get(padded)
+    return faces, padded
+
+
 def load_image_from_source(image_source: str) -> np.ndarray:
     """Load image from base64 string or URL. Raises ValueError on invalid input."""
     if not image_source or not isinstance(image_source, str):
@@ -133,9 +157,7 @@ def extract_embedding(image_source: str) -> tuple[np.ndarray, float, dict] | Non
     Raises ValueError for invalid image format.
     """
     img = load_image_from_source(image_source)  # ValueError ni yuqoriga uzatadi
-    app = get_face_app()
-    with INFER_LOCK:
-        faces = app.get(img)
+    faces, img = detect_faces_padded(img)
 
     if not faces:
         return None
@@ -182,9 +204,7 @@ def extract_liveness_frame(image_source: str) -> dict | None:
     Returns {"face_width": float, "bbox": list[float]} or None if no face.
     """
     img = load_image_from_source(image_source)
-    app = get_face_app()
-    with INFER_LOCK:
-        faces = app.get(img)
+    faces, img = detect_faces_padded(img)
     if not faces:
         return None
     face = max(faces, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
@@ -278,9 +298,7 @@ def extract_face_info(image_source: str) -> dict | None:
     Returns {"face_width": float, "ear": float | None} or None if no face.
     """
     img = load_image_from_source(image_source)
-    app = get_face_app()
-    with INFER_LOCK:
-        faces = app.get(img)
+    faces, img = detect_faces_padded(img)
     if not faces:
         return None
     face = max(faces, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))

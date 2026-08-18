@@ -248,14 +248,15 @@ async def _save_compare_snapshots(
         print(f"[compare-faces] snapshot saqlash xato: {e}")
 
 
-def _detect_faces(img_bgr: np.ndarray) -> list:
+def _detect_faces(img_bgr: np.ndarray) -> tuple[list, np.ndarray]:
     # MUHIM: insightface BGR kutadi (loyihaning qolgan joylari — enroll/verify/
     # liveness — ham BGR beradi). Ilgari bu yerda RGB'ga aylantirib yuborilardi:
     # rang kanallari almashib, chegara-holat rasmlarda detektor yuz topolmay
     # qolar va embeddinglar enroll'dagilar bilan nomuvofiq bo'lardi.
-    from app.core.infer_lock import INFER_LOCK
-    with INFER_LOCK:
-        return get_face_app().get(img_bgr)
+    # detect_faces_padded: juda yaqin kadrlangan yuzda hoshiya bilan qayta urinadi.
+    # Returns (faces, img) — bbox'lar qaytgan img koordinatalarida!
+    from app.core.face_engine import detect_faces_padded
+    return detect_faces_padded(img_bgr)
 
 
 def _largest_face(faces: list):
@@ -351,7 +352,7 @@ async def compare_faces(body: CompareFacesBody):
     except Exception:
         raise HTTPException(status_code=400, detail="live_image yuklab bo'lmadi")
 
-    live_faces = _detect_faces(live_img)
+    live_faces, live_img = _detect_faces(live_img)
     if not live_faces:
         raise HTTPException(status_code=400, detail="Live rasmda yuz topilmadi")
 
@@ -369,7 +370,7 @@ async def compare_faces(body: CompareFacesBody):
 
         try:
             stored_img = load_image_from_source(img_src)
-            stored_faces = _detect_faces(stored_img)
+            stored_faces, stored_img = _detect_faces(stored_img)
             if not stored_faces:
                 results.append({"image_id": image_id, "error": "Yuz topilmadi",
                                  "similarity_score": -1, "probability_percent": 0, "same_person": False})
@@ -412,8 +413,8 @@ def _compare_result(img1: np.ndarray, img2: np.ndarray) -> dict | None:
     /compare-faces/upload va /compare-faces/compare uchun umumiy mantiq —
     ikkala endpoint bir xil javob qaytarishi uchun.
     """
-    faces1 = _detect_faces(img1)
-    faces2 = _detect_faces(img2)
+    faces1, img1 = _detect_faces(img1)
+    faces2, img2 = _detect_faces(img2)
 
     if not faces1 or not faces2:
         missing = [name for name, f in (("image1", faces1), ("image2", faces2)) if not f]
@@ -573,7 +574,7 @@ async def compare_faces_by_source(
 
 async def _inspect_image(img_bgr: np.ndarray, db: AsyncSession, ctx: dict) -> dict:
     """Shared logic: detect → recognize → emotion."""
-    faces = _detect_faces(img_bgr)
+    faces, img_bgr = _detect_faces(img_bgr)
     if not faces:
         return {"face_detected": False}
 

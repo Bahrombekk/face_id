@@ -2647,11 +2647,11 @@ def _planar_head_motion(pts_hist: list) -> tuple[bool, float]:
 
 def _run_liveness_frame(img_data: str, engine: str = "ensemble"):
     """Run face detection + anti-spoof (tanlangan engine) + phone-detect + motion cues + embedding."""
-    from app.core.face_engine import load_image_from_source, get_face_app, liveness_landmarks
-    from app.core.infer_lock import INFER_LOCK
+    from app.core.face_engine import load_image_from_source, liveness_landmarks, detect_faces_padded
     img = load_image_from_source(img_data)
-    with INFER_LOCK:
-        faces = get_face_app().get(img)
+    # Juda yaqin (kadrni to'ldirgan) yuz detektordan o'tmay qolsa hoshiya
+    # bilan qayta uriniladi — bbox'lar qaytgan img'ga tegishli.
+    faces, img = detect_faces_padded(img)
     if not faces:
         return None
     face = max(faces, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
