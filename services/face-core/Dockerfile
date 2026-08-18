@@ -17,7 +17,9 @@ WORKDIR /app
 RUN addgroup --system appuser && adduser --system --ingroup appuser appuser
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Sekin xalqaro kanalda katta paketlar (tensorflow ~572MB) timeout bo'lmasin:
+# har chunk uchun 300s kutish + 20 marta qayta urinish
+RUN pip install --no-cache-dir --timeout 300 --retries 20 -r requirements.txt
 
 COPY . .
 
