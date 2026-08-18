@@ -103,16 +103,18 @@ def detect_screens(img_bgr: np.ndarray) -> list[dict]:
         return []
 
     h, w = img_bgr.shape[:2]
+    frame_area = float(max(1, w * h))
     results = []
     for i in np.array(keep).flatten():
         x, y, bw, bh = nms_boxes[i]
+        bx1, by1 = max(0, int(x)), max(0, int(y))
+        bx2, by2 = min(w, int(x + bw)), min(h, int(y + bh))
         results.append({
             "cls": "mobile-phone",
             "conf": round(float(confs[i]), 3),
-            "bbox": [
-                max(0, int(x)), max(0, int(y)),
-                min(w, int(x + bw)), min(h, int(y + bh)),
-            ],
+            "bbox": [bx1, by1, bx2, by2],
+            # Box kadrning qancha qismini qoplashi — plausibility filtri uchun
+            "area_frac": round((bx2 - bx1) * (by2 - by1) / frame_area, 3),
         })
     return results
 
@@ -135,6 +137,12 @@ def face_in_screens(screens: list[dict], face_bbox, min_overlap: float = _TRIGGE
 
     for s in screens:
         if s["conf"] < _TRIGGER_CONF:
+            continue
+        # Plausibility: kadrning >50% ini qoplagan "telefon" — yolg'on-pozitiv
+        # (model o'rta masofadagi qo'ldagi telefonga o'qitilgan; kadr to'ldirgan
+        # telefonni baribir ko'rmaydi — hujjatga qarang). Sinf/ofis sahnasini
+        # butunlay qoplab yuborgan boxlar shu filtr bilan tashlanadi.
+        if s.get("area_frac", 0.0) > 0.5:
             continue
         sx1, sy1, sx2, sy2 = s["bbox"]
         ix = max(0.0, min(fx2, sx2) - max(fx1, sx1))
