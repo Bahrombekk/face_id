@@ -21,7 +21,8 @@ COPY requirements.txt .
 # har chunk uchun 300s kutish + 20 marta qayta urinish
 RUN pip install --no-cache-dir --timeout 300 --retries 20 -r requirements.txt
 
-COPY . .
+# MUHIM TARTIB: model-yuklash qatlamlari `COPY . .` dan OLDIN turadi — kod
+# o'zgarganda bu qatlamlar keshdan olinadi, modellar qayta yuklanmaydi.
 
 # Download anti-spoofing ansambl modellari (3 ta):
 #  - facenox MiniFASNetV2-SE (128, RGB) — asosiy tekstura modeli
@@ -36,17 +37,23 @@ RUN mkdir -p /app/models && \
     wget -q -O /app/models/phone_detect.onnx \
     "https://github.com/Bahrombekk/Auto-proctoring/raw/main/manitoring/best.onnx"
 
-# FLIP (CLIP ViT-B/16) anti-spoof encoder — 345MB, git'ga sig'maydi.
-# Google Drive'dan gdown bilan olinadi (katta fayl → Drive confirm/virus-skan
-# sahifasini gdown avtomatik hal qiladi). Kvota/ruxsat xatosida Drive kichik HTML
-# qaytaradi — hajm tekshiruvi (>100MB) shuni tutadi. flip_text.npz git'da.
-# FAIL-OPEN: yuklanmasa build YIQILMAYDI — model docker-compose'dagi host
-# mount (./services/face-core/models/flip_image_encoder.onnx) orqali beriladi.
+# FLIP (CLIP ViT-B/16) anti-spoof encoder — 345MB+, git'ga sig'maydi.
+# Google Drive'dan gdown bilan olinadi. SKIP_FLIP=1 bo'lsa yuklab olinmaydi —
+# serverda model docker-compose'dagi host mount orqali beriladi (sekin kanalda
+# 678MB ni har build'da tortmaslik uchun). flip_text.npz git'da.
+# FAIL-OPEN: yuklanmasa ham build YIQILMAYDI.
+ARG SKIP_FLIP=0
 RUN pip install --no-cache-dir gdown && \
-    { gdown -q "1A7NbyEjiYr5OghgvjnfXeQgt9YFci81g" -O /app/models/flip_image_encoder.onnx && \
-      [ "$(stat -c%s /app/models/flip_image_encoder.onnx)" -gt 100000000 ]; } || \
-    { echo "OGOHLANTIRISH: FLIP model yuklanmadi (Drive kvota/ruxsat?) — host mount kerak bo'ladi" && \
-      rm -f /app/models/flip_image_encoder.onnx; }
+    if [ "$SKIP_FLIP" = "1" ]; then \
+      echo "FLIP yuklab olish o'tkazildi (SKIP_FLIP=1) — host mount ishlatiladi"; \
+    else \
+      { gdown -q "1A7NbyEjiYr5OghgvjnfXeQgt9YFci81g" -O /app/models/flip_image_encoder.onnx && \
+        [ "$(stat -c%s /app/models/flip_image_encoder.onnx)" -gt 100000000 ]; } || \
+      { echo "OGOHLANTIRISH: FLIP model yuklanmadi (Drive kvota/ruxsat?) — host mount kerak bo'ladi" && \
+        rm -f /app/models/flip_image_encoder.onnx; }; \
+    fi
+
+COPY . .
 
 # Create directories for runtime data. .deepface (emotion), .config/matplotlib
 # ham yoziladigan bo'lishi kerak — aks holda face-inspect/emotion 500 beradi.

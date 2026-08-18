@@ -108,7 +108,15 @@ services:
       - db
 
   face-core:
-    build: ./services/face-core
+    build:
+      context: ./services/face-core
+      # Yuklangan (docker load) image'dan kesh olinadi — serverda birinchi
+      # build ham pip qatlamini qayta yuklamaydi.
+      cache_from:
+        - face-ndt-face-core:latest
+      args:
+        # FLIP (678MB) build'da Drive'dan tortilmaydi — host mount beradi
+        SKIP_FLIP: "1"
     container_name: ndt_face_core
     logging: *default-logging
     environment:
