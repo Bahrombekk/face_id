@@ -92,6 +92,34 @@ async def _save_probe_snapshot(image_src: str) -> str | None:
         return None
 
 
+async def _save_probe_snapshot_img(img_bgr) -> str | None:
+    """Dekodlangan kadrni (BGR numpy) snapshot qilib saqlaydi.
+
+    _save_probe_snapshot'dan farqi: manbani QAYTA yuklamaydi — URL manbada
+    ikkinchi fetch konteyner ichidan sekin/yiqilib (hairpin), request_id bo'sh
+    qolar va so'rov 15s ga cho'zilardi. Xatoda None (fail-open)."""
+    try:
+        import cv2 as _cv
+        ok, buf = _cv.imencode(".jpg", img_bgr, [int(_cv.IMWRITE_JPEG_QUALITY), 90])
+        if not ok:
+            return None
+        snap_id = str(uuid.uuid4())
+        _snap_dir = "/app/snapshots"
+        os.makedirs(_snap_dir, exist_ok=True)
+        with open(f"{_snap_dir}/{snap_id}_live.jpg", "wb") as f:
+            f.write(buf.tobytes())
+        async with AsyncSessionLocal() as snap_db:
+            await snap_db.execute(
+                text("INSERT INTO compare_snapshots (request_id, ref_photo, live_photo) "
+                     "VALUES (CAST(:rid AS uuid), :r, :l)"),
+                {"rid": snap_id, "r": None, "l": f"/snapshots/{snap_id}_live.jpg"})
+            await snap_db.commit()
+        return snap_id
+    except Exception as e:
+        print(f"[snapshot] probe (img) saqlash xato: {e}")
+        return None
+
+
 async def _get_context(
     db: AsyncSession,
     api_key: Optional[str] = None,
@@ -797,9 +825,13 @@ async def liveness_check(
 
     # Snapshot: spoof/rad — HAR DOIM saqlanadi (qaysi rasm rad etilgani logda
     # ko'rinsin, hujum dalili). Live — faqat save_snapshots yoqiq bo'lsa.
+    # Dekodlangan kadrdan saqlanadi — manbani qayta yuklamaydi (tez, ishonchli).
     snap_id = None
     if (not live) or ctx.get("save_snapshots", True):
-        snap_id = await _save_probe_snapshot(body.image)
+        if info.get("img") is not None:
+            snap_id = await _save_probe_snapshot_img(info["img"])
+        else:
+            snap_id = await _save_probe_snapshot(body.image)
 
     await write_audit_log(
         db, action="liveness_check",
@@ -2699,6 +2731,8 @@ def _run_liveness_frame(img_data: str, engine: str = "ensemble"):
                 "fx": det.get("facenox"), "mv": det.get("minivision"),
                 "flip": det.get("flip")},
         "embedding": face.embedding,  # for identify after liveness confirmed
+        # Dekodlangan kadr — snapshot uchun (manba URL bo'lsa qayta yuklamaslik)
+        "img": img,
     }
 
 
