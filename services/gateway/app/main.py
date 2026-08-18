@@ -158,10 +158,17 @@ async def _get_project_settings(project_key: str) -> list[str] | None:
         return None
 
 
+# Ruxsat tizimiga bog'lanmagan, har bir loyiha hujjatida DOIM ko'rinadigan
+# endpointlar (gateway ularni PERM_PATHS'da yo'qligi uchun bloklamaydi ham).
+_ALWAYS_VISIBLE: set[tuple[str, str]] = {
+    ("/liveness/check", "post"),
+}
+
+
 def _filter_spec(spec: dict, enabled: list[str]) -> dict:
     import copy
     spec = copy.deepcopy(spec)
-    allowed: set[tuple[str, str]] = set()
+    allowed: set[tuple[str, str]] = set(_ALWAYS_VISIBLE)
     for perm in enabled:
         for path_method in PERM_PATHS.get(perm, []):
             allowed.add(path_method)
