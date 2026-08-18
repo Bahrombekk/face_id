@@ -37,11 +37,14 @@ RUN mkdir -p /app/models && \
 # FLIP (CLIP ViT-B/16) anti-spoof encoder — 345MB, git'ga sig'maydi.
 # Google Drive'dan gdown bilan olinadi (katta fayl → Drive confirm/virus-skan
 # sahifasini gdown avtomatik hal qiladi). Kvota/ruxsat xatosida Drive kichik HTML
-# qaytaradi — shuni tutish uchun hajm tekshiruvi (>100MB). flip_text.npz git'da.
+# qaytaradi — hajm tekshiruvi (>100MB) shuni tutadi. flip_text.npz git'da.
+# FAIL-OPEN: yuklanmasa build YIQILMAYDI — model docker-compose'dagi host
+# mount (./services/face-core/models/flip_image_encoder.onnx) orqali beriladi.
 RUN pip install --no-cache-dir gdown && \
-    gdown -q "1A7NbyEjiYr5OghgvjnfXeQgt9YFci81g" -O /app/models/flip_image_encoder.onnx && \
-    [ "$(stat -c%s /app/models/flip_image_encoder.onnx)" -gt 100000000 ] || \
-    (echo "XATO: FLIP model yuklanmadi (fayl juda kichik — Drive kvota/ruxsat?)" && exit 1)
+    { gdown -q "1A7NbyEjiYr5OghgvjnfXeQgt9YFci81g" -O /app/models/flip_image_encoder.onnx && \
+      [ "$(stat -c%s /app/models/flip_image_encoder.onnx)" -gt 100000000 ]; } || \
+    { echo "OGOHLANTIRISH: FLIP model yuklanmadi (Drive kvota/ruxsat?) — host mount kerak bo'ladi" && \
+      rm -f /app/models/flip_image_encoder.onnx; }
 
 # Create directories for runtime data. .deepface (emotion), .config/matplotlib
 # ham yoziladigan bo'lishi kerak — aks holda face-inspect/emotion 500 beradi.

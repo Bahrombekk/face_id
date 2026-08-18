@@ -14,6 +14,7 @@ qatlam sifatida ustidan ishlaydi (bu modul faqat TEXTURE ballini beradi).
 """
 from app.core.anti_spoof_onnx import check_spoof_detailed
 from app.core.flip_onnx import flip_score
+from app.core.infer_lock import INFER_LOCK
 
 VALID_ENGINES = ("ensemble", "flip", "both")
 
@@ -27,6 +28,11 @@ def score_spoof(img_bgr, bbox, engine: str = "ensemble") -> dict:
     if engine not in VALID_ENGINES:
         engine = "ensemble"
 
+    with INFER_LOCK:
+        return _score_spoof_locked(img_bgr, bbox, engine)
+
+
+def _score_spoof_locked(img_bgr, bbox, engine: str) -> dict:
     if engine == "flip":
         s = flip_score(img_bgr, bbox)
         if s is None:  # FLIP modeli yo'q — ensemble'ga qaytamiz

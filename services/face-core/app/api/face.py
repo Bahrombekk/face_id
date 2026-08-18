@@ -2569,8 +2569,10 @@ def _planar_head_motion(pts_hist: list) -> tuple[bool, float]:
 def _run_liveness_frame(img_data: str, engine: str = "ensemble"):
     """Run face detection + anti-spoof (tanlangan engine) + phone-detect + motion cues + embedding."""
     from app.core.face_engine import load_image_from_source, get_face_app, liveness_landmarks
+    from app.core.infer_lock import INFER_LOCK
     img = load_image_from_source(img_data)
-    faces = get_face_app().get(img)
+    with INFER_LOCK:
+        faces = get_face_app().get(img)
     if not faces:
         return None
     face = max(faces, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
@@ -2982,6 +2984,14 @@ async def liveness_ws(
                                                "det": info.get("det")})
                     continue
                 # chal_passed → to'g'ridan-to'g'ri tasdiqqa (passiv gate O'TKAZILADI)
+
+            elif not chal_enabled and (info.get("det") or {}).get("engine") == "flip":
+                # FLIP engine FAOL (fallback emas): harakat TALAB QILINMAYDI.
+                # FLIP cross-domain tekstura modeli — replay/print hujumlarini
+                # kadrning o'zidan tutadi, foydalanuvchidan blink/harakat so'ralmaydi.
+                # (Model yuklanmagan bo'lsa engine "ensemble(fallback)" bo'ladi va
+                # quyidagi passiv harakat sharti kuchda qoladi.)
+                motion_why = "flip-engine"
 
             elif not chal_enabled:
                 # PASSIV harakat gate (challenge o'chiq). Harakat HAR DOIM majburiy —

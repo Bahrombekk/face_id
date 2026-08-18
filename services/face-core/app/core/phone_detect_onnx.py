@@ -21,6 +21,8 @@ import numpy as np
 import cv2
 import onnxruntime as ort
 
+from app.core.infer_lock import INFER_LOCK
+
 _MODEL_PATH = os.path.normpath(
     os.path.join(os.path.dirname(__file__), "..", "..", "models", "phone_detect.onnx")
 )
@@ -70,7 +72,8 @@ def detect_screens(img_bgr: np.ndarray) -> list[dict]:
     Returns: [{"cls": "mobile-phone", "conf": 0.87, "bbox": [x1, y1, x2, y2]}, ...]
     Model mavjud bo'lmasa bo'sh ro'yxat (fail-open — asosiy himoya ansamblda).
     """
-    sess = _get_session()
+    with INFER_LOCK:
+        sess = _get_session()
     if sess is None:
         return []
 
@@ -78,7 +81,8 @@ def detect_screens(img_bgr: np.ndarray) -> list[dict]:
     inp = cv2.cvtColor(padded, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
     inp = np.expand_dims(inp.transpose(2, 0, 1), axis=0)
 
-    out = sess.run(None, {_input_name: inp})[0][0]  # (5, 8400)
+    with INFER_LOCK:
+        out = sess.run(None, {_input_name: inp})[0][0]  # (5, 8400)
     preds = out.T  # (8400, 5): cx, cy, w, h, conf
 
     confs = preds[:, 4]

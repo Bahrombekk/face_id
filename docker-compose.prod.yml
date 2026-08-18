@@ -129,6 +129,10 @@ services:
     volumes:
       - face_models:/home/appuser/.insightface
       - face_photos:/app/photos
+      # FLIP encoder (345MB) git/build-kontekstda yo'q — serverga qo'lda
+      # (scp) qo'yiladi va shu mount orqali konteynerga beriladi. Fayl
+      # bo'lmasa docker bo'sh papka yaratadi — flip fallback'da qolaveradi.
+      - ./services/face-core/models/flip_image_encoder.onnx:/app/models/flip_image_encoder.onnx:ro
     restart: unless-stopped
     deploy:
       resources:

@@ -249,8 +249,10 @@ async def _save_compare_snapshots(
 
 
 def _detect_faces(img_bgr: np.ndarray) -> list:
+    from app.core.infer_lock import INFER_LOCK
     rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
-    return get_face_app().get(rgb)
+    with INFER_LOCK:
+        return get_face_app().get(rgb)
 
 
 def _largest_face(faces: list):

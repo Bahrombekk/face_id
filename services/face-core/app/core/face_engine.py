@@ -9,6 +9,7 @@ from io import BytesIO
 from PIL import Image
 from insightface.app import FaceAnalysis
 from app.config import settings
+from app.core.infer_lock import INFER_LOCK
 
 
 def _assert_public_url(url: str) -> None:
@@ -33,18 +34,19 @@ _face_app: FaceAnalysis | None = None
 
 def get_face_app() -> FaceAnalysis:
     global _face_app
-    if _face_app is None:
-        _face_app = FaceAnalysis(
-            name=settings.FACE_MODEL,
-            providers=["CUDAExecutionProvider", "CPUExecutionProvider"],
-            # genderage o'chirilgan (kerak emas). landmark_3d_68 — planarity/burun
-            # harakati uchun. landmark_2d_106 — blink/mimika uchun QAYTA YOQILDI:
-            # 3d68 qovoq/labni silliqlab yuboradi (yumilgan ko'zda ham EAR ~0.23),
-            # 2d106 esa qovoqni aniq kuzatadi (ochiq ~0.30-0.37, yumilgan <0.15).
-            allowed_modules=["detection", "recognition", "landmark_3d_68", "landmark_2d_106"],
-        )
-        _face_app.prepare(ctx_id=0, det_size=(640, 640))
-    return _face_app
+    with INFER_LOCK:
+        if _face_app is None:
+            _face_app = FaceAnalysis(
+                name=settings.FACE_MODEL,
+                providers=["CUDAExecutionProvider", "CPUExecutionProvider"],
+                # genderage o'chirilgan (kerak emas). landmark_3d_68 — planarity/burun
+                # harakati uchun. landmark_2d_106 — blink/mimika uchun QAYTA YOQILDI:
+                # 3d68 qovoq/labni silliqlab yuboradi (yumilgan ko'zda ham EAR ~0.23),
+                # 2d106 esa qovoqni aniq kuzatadi (ochiq ~0.30-0.37, yumilgan <0.15).
+                allowed_modules=["detection", "recognition", "landmark_3d_68", "landmark_2d_106"],
+            )
+            _face_app.prepare(ctx_id=0, det_size=(640, 640))
+        return _face_app
 
 
 def load_image_from_source(image_source: str) -> np.ndarray:
@@ -132,7 +134,8 @@ def extract_embedding(image_source: str) -> tuple[np.ndarray, float, dict] | Non
     """
     img = load_image_from_source(image_source)  # ValueError ni yuqoriga uzatadi
     app = get_face_app()
-    faces = app.get(img)
+    with INFER_LOCK:
+        faces = app.get(img)
 
     if not faces:
         return None
@@ -180,7 +183,8 @@ def extract_liveness_frame(image_source: str) -> dict | None:
     """
     img = load_image_from_source(image_source)
     app = get_face_app()
-    faces = app.get(img)
+    with INFER_LOCK:
+        faces = app.get(img)
     if not faces:
         return None
     face = max(faces, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
@@ -275,7 +279,8 @@ def extract_face_info(image_source: str) -> dict | None:
     """
     img = load_image_from_source(image_source)
     app = get_face_app()
-    faces = app.get(img)
+    with INFER_LOCK:
+        faces = app.get(img)
     if not faces:
         return None
     face = max(faces, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1]))
